@@ -1,0 +1,11 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+release/
+macos/.build/
+
+# OS & logs
+.DS_Store
+*.log
