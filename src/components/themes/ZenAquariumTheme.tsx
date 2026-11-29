@@ -1,27 +1,35 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
+  Compass,
   Eye,
   EyeOff,
   Fish,
   Gauge,
-  PlusCircle,
+  Minus,
+  Plus,
   Sparkles,
   Utensils,
   Zap,
 } from 'lucide-react';
 import {
+  AQUARIUM_LEVELS,
   AQUARIUM_MAX_FISH,
-  AQUARIUM_SPAWN_INTERVAL_SEC,
+  AQUARIUM_MAX_NOISE_FLEE_COUNT,
+  AQUARIUM_MIN_NOISE_FLEE_COUNT,
+  clampNoiseFleeCount,
+  clampSpawnIntervalSec,
   computeAcousticScareTarget,
   computeFishGrowthScale,
   computeNoiseFleePlan,
   createInitialAquariumSpecies,
-  FISH_SPECIES,
+  FISH_RARITY_META,
   FishSpecies,
-  pickNextSpawnSpecies,
+  getSpeciesById,
+  pickSpawnSpeciesForLevel,
 } from '../../core/aquarium';
 import { formatDuration } from '../../core/QuietEngine';
+import { AquariumSensitivity } from '../../core/types';
 import { StageHero } from '../StageHero';
 import {
   Bubble,
@@ -38,48 +46,56 @@ import {
 } from './aquariumRenderer';
 import { ThemeVisualProps } from './themeProps';
 
-type FleeSensitivity = 'high' | 'normal' | 'gentle';
-
-const SENSITIVITY_STORAGE_KEY = 'quiet-guard:aquarium-sensitivity:v1';
 const SENSITIVITY_CONFIG: Record<
-  FleeSensitivity,
-  { label: string; offsetDb: number; next: FleeSensitivity; hint: string }
+  AquariumSensitivity,
+  { label: string; offsetDb: number; next: AquariumSensitivity; hint: string }
 > = {
   high: {
     label: '灵敏:高',
     offsetDb: 0,
     next: 'normal',
-    hint: '高灵敏：说话或响动立刻吓跑鱼群，点击切换为标准',
+    hint: '高灵敏：说话或响动立刻吓走鱼群，点击切换为标准',
   },
   normal: {
     label: '灵敏:中',
     offsetDb: 4,
     next: 'gentle',
-    hint: '标准灵敏：明显噪音吓跑鱼群，点击切换为柔和',
+    hint: '标准灵敏：明显噪音吓走鱼群，点击切换为柔和',
   },
   gentle: {
     label: '灵敏:低',
     offsetDb: 8,
     next: 'high',
-    hint: '柔和灵敏：仅较大噪音吓跑鱼群，点击切换为高灵敏',
+    hint: '柔和灵敏：仅较大噪音吓走鱼群，点击切换为高灵敏',
   },
 };
 
-function loadInitialSensitivity(): FleeSensitivity {
-  try {
-    const saved = window.localStorage.getItem(SENSITIVITY_STORAGE_KEY);
-    if (saved === 'high' || saved === 'normal' || saved === 'gentle') {
-      return saved;
-    }
-  } catch {
-    // Ignore storage read errors
+const SPAWN_STEP_PRESETS = [5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300];
+
+function stepSpawnInterval(current: number, direction: -1 | 1): number {
+  if (direction > 0) {
+    const next = SPAWN_STEP_PRESETS.find((v) => v > current);
+    return clampSpawnIntervalSec(next ?? current + 30);
   }
-  return 'high';
+  const prev = [...SPAWN_STEP_PRESETS].reverse().find((v) => v < current);
+  return clampSpawnIntervalSec(prev ?? current - 5);
+}
+
+interface FloatingPopup {
+  x: number;
+  y: number;
+  vy: number;
+  text: string;
+  subtext?: string;
+  color: string;
+  life: number;
+  maxLife: number;
 }
 
 interface TankStats {
   activeCount: number;
   speciesCount: number;
+  tankPointsValue: number;
   addedCount: number;
   scaredAwayCount: number;
   nextSpawnSec: number;
@@ -88,31 +104,81 @@ interface TankStats {
   lastEventText: string;
 }
 
+interface BiomePalette {
+  darkStops: [string, string, string, string];
+  lightStops: [string, string, string, string];
+  rayColorDark: string;
+  rayColorLight: string;
+  planktonTint: string;
+}
+
+const LEVEL_BIOMES: Record<number, BiomePalette> = {
+  1: {
+    darkStops: ['#0d526e', '#083350', '#041c32', '#020b16'],
+    lightStops: ['#cff6fe', '#38bdf8', '#0284c7', '#0c4a6e'],
+    rayColorDark: 'rgba(165, 243, 252, 0.19)',
+    rayColorLight: 'rgba(255, 255, 255, 0.28)',
+    planktonTint: '#bae6fd',
+  },
+  2: {
+    darkStops: ['#0b4a69', '#072e4c', '#03182e', '#010914'],
+    lightStops: ['#baeefb', '#22d3ee', '#0369a1', '#082f49'],
+    rayColorDark: 'rgba(103, 232, 249, 0.17)',
+    rayColorLight: 'rgba(255, 255, 255, 0.25)',
+    planktonTint: '#67e8f9',
+  },
+  3: {
+    darkStops: ['#0a3d66', '#062448', '#03132b', '#010713'],
+    lightStops: ['#a5e3fb', '#0ea5e9', '#075985', '#082f49'],
+    rayColorDark: 'rgba(125, 211, 252, 0.15)',
+    rayColorLight: 'rgba(224, 242, 254, 0.22)',
+    planktonTint: '#93c5fd',
+  },
+  4: {
+    darkStops: ['#0d2e5c', '#071b40', '#050e29', '#020512'],
+    lightStops: ['#93c5fd', '#0284c7', '#1e3a8a', '#0f172a'],
+    rayColorDark: 'rgba(167, 139, 250, 0.14)',
+    rayColorLight: 'rgba(221, 214, 254, 0.2)',
+    planktonTint: '#c4b5fd',
+  },
+  5: {
+    darkStops: ['#0b3c59', '#06253f', '#04142b', '#010712'],
+    lightStops: ['#a5f3fc', '#0891b2', '#155e75', '#082f49'],
+    rayColorDark: 'rgba(103, 232, 249, 0.18)',
+    rayColorLight: 'rgba(207, 250, 254, 0.24)',
+    planktonTint: '#5eead4',
+  },
+  6: {
+    darkStops: ['#0c2f59', '#081d45', '#06112d', '#020614'],
+    lightStops: ['#bae6fd', '#0369a1', '#1e3a8a', '#0c1631'],
+    rayColorDark: 'rgba(253, 224, 71, 0.13)',
+    rayColorLight: 'rgba(254, 249, 195, 0.22)',
+    planktonTint: '#fde68a',
+  },
+};
+
 export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
   snapshot,
   settings,
+  honor,
+  levelProgress,
+  sessionAquariumPoints,
+  resetToken,
   audioLive = false,
   liveRawDb,
+  onUpdateSettings,
+  onFishArrived,
+  onTankResidentsChange,
   onOpenAquariumCatalog,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [immersiveView, setImmersiveView] = useState(false);
-  const [sensitivity, setSensitivity] = useState<FleeSensitivity>(loadInitialSensitivity);
-
-  const cycleSensitivity = () => {
-    setSensitivity((prev) => {
-      const next = SENSITIVITY_CONFIG[prev].next;
-      try {
-        window.localStorage.setItem(SENSITIVITY_STORAGE_KEY, next);
-      } catch {
-        // Ignore storage write errors
-      }
-      return next;
-    });
-  };
 
   const currentLiveDb =
     audioLive && typeof liveRawDb === 'number' ? liveRawDb : snapshot.currentDb;
+  const spawnIntervalSec = clampSpawnIntervalSec(settings.aquariumSpawnIntervalSec);
+  const noiseFleeCount = clampNoiseFleeCount(settings.aquariumNoiseFleeCount);
+  const sensitivity = settings.aquariumSensitivity;
 
   const stateRef = useRef({
     snapshot,
@@ -120,6 +186,11 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
     audioLive,
     currentLiveDb,
     sensitivity,
+    spawnIntervalSec,
+    noiseFleeCount,
+    levelProgress,
+    onFishArrived,
+    onTankResidentsChange,
   });
   stateRef.current = {
     snapshot,
@@ -127,6 +198,11 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
     audioLive,
     currentLiveDb,
     sensitivity,
+    spawnIntervalSec,
+    noiseFleeCount,
+    levelProgress,
+    onFishArrived,
+    onTankResidentsChange,
   };
 
   const entitiesRef = useRef<FishEntity[]>([]);
@@ -136,6 +212,7 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
   const foodsRef = useRef<FoodPellet[]>([]);
   const sparksRef = useRef<SparkParticle[]>([]);
   const siltsRef = useRef<SiltPuff[]>([]);
+  const popupsRef = useRef<FloatingPopup[]>([]);
   const foodIdRef = useRef(1);
   const pointerRef = useRef<{ x: number; y: number; active: boolean; lastTrail: number }>({
     x: -999,
@@ -144,27 +221,29 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
     lastTrail: 0,
   });
 
-  // 30s spawn & responsive multi-tier noise flee counters
   const spawnElapsedRef = useRef(0);
   const fleeCooldownRef = useRef(0);
   const lastSeverityRankRef = useRef(0);
   const addedCountRef = useRef(0);
   const scaredAwayCountRef = useRef(0);
-  const lastEventTextRef = useRef('每安静 30 秒游来一条新鱼 · 点击水面可投喂发光鱼食');
+  const lastEventTextRef = useRef(
+    `保持安静 ${spawnIntervalSec} 秒游来 1 条新鱼 · 噪音将吓走 ${noiseFleeCount} 尾鱼`,
+  );
   const prevDbRef = useRef(currentLiveDb);
   const ambientFloorRef = useRef(settings.baselineDb);
   const peakScareRef = useRef(0);
-  const initializedRef = useRef(false);
+  const prevLevelRef = useRef(levelProgress.current.level);
 
   const [tankStats, setTankStats] = useState<TankStats>({
-    activeCount: 11,
-    speciesCount: 10,
+    activeCount: honor.tankFishIds ? honor.tankFishIds.length : 3,
+    speciesCount: 2,
+    tankPointsValue: 35,
     addedCount: 0,
     scaredAwayCount: 0,
-    nextSpawnSec: AQUARIUM_SPAWN_INTERVAL_SEC,
+    nextSpawnSec: spawnIntervalSec,
     spawnProgress: 0,
     mood: 'calm',
-    lastEventText: '每安静 30 秒游来一条新鱼 · 点击水面可投喂发光鱼食',
+    lastEventText: lastEventTextRef.current,
   });
 
   const makeFishEntity = (
@@ -186,11 +265,11 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
       ? enterFromLeft
         ? -26
         : w + 26
-      : w * (0.14 + Math.random() * 0.72);
+      : w * (0.16 + Math.random() * 0.68);
     const startY =
       species.layer === 'bg'
-        ? h * (0.18 + Math.random() * 0.3)
-        : h * (0.2 + Math.random() * 0.54);
+        ? h * (0.2 + Math.random() * 0.28)
+        : h * (0.22 + Math.random() * 0.52);
     const segSpacing = Math.max(4, species.baseSize * 0.22);
     const hideLeft = Math.random() > 0.5;
 
@@ -221,54 +300,134 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
     };
   };
 
+  // Seed or re-seed tank residents on initial mount or after explicit aquarium reset
+  useEffect(() => {
+    const w = canvasRef.current?.clientWidth || 1200;
+    const h = canvasRef.current?.clientHeight || 640;
+
+    let initialSpecies: FishSpecies[];
+    if (honor.tankFishIds !== null) {
+      initialSpecies = honor.tankFishIds
+        .map((id) => getSpeciesById(id))
+        .filter((sp): sp is FishSpecies => Boolean(sp));
+    } else {
+      initialSpecies = createInitialAquariumSpecies(levelProgress.current.level);
+    }
+
+    entitiesRef.current = initialSpecies.map((sp) => makeFishEntity(sp, w, h, false));
+    entitiesRef.current.sort((a, b) => a.depth - b.depth);
+    spawnElapsedRef.current = 0;
+    if (resetToken > 0) {
+      addedCountRef.current = 0;
+      scaredAwayCountRef.current = 0;
+      lastEventTextRef.current = `蓝洞水族馆已重置至 Lv.1 · 保持安静 ${stateRef.current.spawnIntervalSec}s 迎接新鱼`;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetToken]);
+
+  // Spawn celebration golden sparks when aquarium automatically levels up
+  useEffect(() => {
+    const currLevel = levelProgress.current.level;
+    if (currLevel > prevLevelRef.current) {
+      const w = canvasRef.current?.clientWidth || 1200;
+      const h = canvasRef.current?.clientHeight || 640;
+      for (let i = 0; i < 36; i += 1) {
+        const angle = (i / 36) * Math.PI * 2;
+        sparksRef.current.push({
+          x: w * 0.5 + (Math.random() - 0.5) * 140,
+          y: h * 0.42 + (Math.random() - 0.5) * 60,
+          vx: Math.cos(angle) * (40 + Math.random() * 85),
+          vy: Math.sin(angle) * (35 + Math.random() * 65) - 25,
+          r: 2.2 + Math.random() * 2.4,
+          alpha: 1,
+          color: i % 2 === 0 ? '#fbbf24' : '#67e8f9',
+        });
+      }
+      popupsRef.current.push({
+        x: w * 0.5,
+        y: h * 0.34,
+        vy: -20,
+        text: `⬆ 水族馆升级！Lv.${currLevel} ${levelProgress.current.name}`,
+        subtext: `深度 ${levelProgress.current.depthLabel} · 稀有鱼出现概率提升！`,
+        color: '#fbbf24',
+        life: 3.4,
+        maxLife: 3.4,
+      });
+    }
+    prevLevelRef.current = currLevel;
+  }, [levelProgress.current.level, levelProgress.current.name, levelProgress.current.depthLabel]);
+
   const spawnOneFish = (explicitSpecies?: FishSpecies, fromEdge = true) => {
     const w = canvasRef.current?.clientWidth || 1200;
     const h = canvasRef.current?.clientHeight || 640;
     const resident = entitiesRef.current.filter((f) => !f.fleeing);
-    if (resident.length >= AQUARIUM_MAX_FISH) {
-      lastEventTextRef.current = `鱼缸已满 ${AQUARIUM_MAX_FISH} 尾，生态繁盛！`;
-      return;
-    }
+    const currentLvl = stateRef.current.levelProgress.current.level;
 
     const presentIds = resident.map((f) => f.species.id);
-    const species = explicitSpecies ?? pickNextSpawnSpecies(presentIds);
-    const isDuplicate = presentIds.includes(species.id);
-    const fish = makeFishEntity(species, w, h, fromEdge);
-    entitiesRef.current.push(fish);
-    entitiesRef.current.sort((a, b) => a.depth - b.depth);
+    const species = explicitSpecies ?? pickSpawnSpeciesForLevel(currentLvl, presentIds);
+    const rarityMeta = FISH_RARITY_META[species.rarity];
 
-    addedCountRef.current += 1;
-    lastEventTextRef.current = isDuplicate
-      ? `新同伴「${species.name}」加入鱼群 (+1)`
-      : `新品种「${species.name}」游入鱼缸 (+1)`;
+    let nextResidentIds = presentIds;
+    if (resident.length < AQUARIUM_MAX_FISH) {
+      const fish = makeFishEntity(species, w, h, fromEdge);
+      entitiesRef.current.push(fish);
+      entitiesRef.current.sort((a, b) => a.depth - b.depth);
+      nextResidentIds = [...presentIds, species.id];
 
-    // Soft arrival cyan ripple at entry side
-    if (fromEdge) {
-      shockwavesRef.current.push({
-        x: fish.x < w * 0.5 ? 28 : w - 28,
-        y: fish.y,
-        r: 8,
-        maxR: 130,
-        alpha: 0.55,
-        hue: 'rgba(56, 189, 248,',
+      if (fromEdge) {
+        const entryX = fish.x < w * 0.5 ? Math.min(w * 0.24, 150) : Math.max(w * 0.76, w - 150);
+        shockwavesRef.current.push({
+          x: fish.x < w * 0.5 ? 28 : w - 28,
+          y: fish.y,
+          r: 8,
+          maxR: 145,
+          alpha: 0.6,
+          hue: species.rarity === '传说' ? 'rgba(251, 191, 36,' : 'rgba(56, 189, 248,',
+        });
+        popupsRef.current.push({
+          x: entryX,
+          y: Math.max(115, Math.min(h - 140, fish.y - 12)),
+          vy: -24,
+          text: `+${species.points} 积分 · ${species.name}`,
+          subtext: `[${rarityMeta.label}] 游入蓝洞水族馆`,
+          color: rarityMeta.color,
+          life: 2.8,
+          maxLife: 2.8,
+        });
+      }
+    } else {
+      // Tank is at visual capacity, still award species points & show floating score!
+      popupsRef.current.push({
+        x: w * 0.5,
+        y: h * 0.36,
+        vy: -22,
+        text: `+${species.points} 积分 · ${species.name}`,
+        subtext: `[${rarityMeta.label}] 鱼缸满员 · 积分已入账`,
+        color: rarityMeta.color,
+        life: 2.6,
+        maxLife: 2.6,
       });
     }
+
+    addedCountRef.current += 1;
+    lastEventTextRef.current = `[${rarityMeta.label}]「${species.name}」加入蓝洞 (+${species.points} 积分)`;
+    stateRef.current.onFishArrived(species, nextResidentIds);
   };
 
-  const scareFishAway = (count = 1, originX?: number, originY?: number) => {
+  const scareFishAway = (count?: number, originX?: number, originY?: number) => {
     const w = canvasRef.current?.clientWidth || 1200;
     const h = canvasRef.current?.clientHeight || 640;
     const bx = originX ?? w * 0.5;
     const by = originY ?? h * 0.18;
+    const fleeAmount = clampNoiseFleeCount(count ?? stateRef.current.noiseFleeCount);
 
-    // Gentle expanding acoustic ripple (never flashes the whole screen!)
     shockwavesRef.current.push(
       {
         x: bx,
         y: by,
         r: 18,
         maxR: Math.max(w, h) * 0.82,
-        alpha: 0.62,
+        alpha: 0.6,
         hue: 'rgba(251, 113, 133,',
       },
       {
@@ -276,12 +435,11 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
         y: by,
         r: 5,
         maxR: Math.max(w, h) * 0.58,
-        alpha: 0.46,
+        alpha: 0.44,
         hue: 'rgba(56, 189, 248,',
       },
     );
 
-    // Subtle seabed silt swirl
     for (let i = 0; i < 6; i += 1) {
       siltsRef.current.push({
         x: w * (0.1 + Math.random() * 0.8),
@@ -295,11 +453,11 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
 
     const candidates = entitiesRef.current.filter((f) => !f.fleeing);
     if (candidates.length === 0) {
-      lastEventTextRef.current = '鱼群都被声音吓跑啦！保持安静 30 秒等待新鱼游回';
+      spawnElapsedRef.current = 0;
+      lastEventTextRef.current = `鱼群都被吓走啦！保持安静 ${stateRef.current.spawnIntervalSec} 秒迎接新鱼`;
       return;
     }
 
-    // Rank reef/midground swimmers closest to epicenter first, then giants if wave exceeds them
     const scoreFish = (f: FishEntity) =>
       Math.hypot(f.x - bx, f.y - by) + Math.random() * 140;
     const nonGiants = candidates
@@ -314,7 +472,7 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
       .map((entry) => entry.f);
 
     const ordered = [...nonGiants, ...giants];
-    const targetCount = Math.min(ordered.length, Math.max(1, Math.round(count)));
+    const targetCount = Math.min(ordered.length, fleeAmount);
     const victims = ordered.slice(0, targetCount);
     const victimIds = new Set(victims.map((v) => v.uid));
 
@@ -328,7 +486,6 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
       victim.vy = (Math.random() - 0.5) * 32;
       victim.facing = fleeSide;
 
-      // Subtle startled bubbles behind each fleeing fish
       for (let b = 0; b < 3; b += 1) {
         if (bubblesRef.current.length >= 120) break;
         bubblesRef.current.push({
@@ -343,7 +500,6 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
       }
     }
 
-    // Remaining fish react gently (pufferfish puffs up, others veer softly without chaotic speed-up)
     for (const other of candidates) {
       if (victimIds.has(other.uid)) continue;
       const dx = other.x - bx;
@@ -355,33 +511,29 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
       other.panicTimer = Math.max(other.panicTimer, 1.4 + Math.random() * 0.6);
     }
 
+    // Reset quiet spawn timer when noise actually scares fish away
+    spawnElapsedRef.current = 0;
     scaredAwayCountRef.current += victims.length;
     lastEventTextRef.current =
       victims.length === 1
-        ? `「${victims[0].species.name}」被声音吓跑游出了鱼缸 (-1)`
-        : `噪音惊吓！${victims.length} 条鱼（含「${victims[0].species.name}」）吓跑游出鱼缸 (-${victims.length})`;
-  };
+        ? `噪音惊吓！「${victims[0].species.name}」受惊游出了蓝洞 (-1)`
+        : `噪音惊吓！${victims.length} 尾鱼（含「${victims[0].species.name}」）受惊游走 (-${victims.length})`;
 
-  const populateAllSpecies = () => {
-    const w = canvasRef.current?.clientWidth || 1200;
-    const h = canvasRef.current?.clientHeight || 640;
-    const presentIds = new Set(
-      entitiesRef.current.filter((f) => !f.fleeing).map((f) => f.species.id),
-    );
-    let added = 0;
-    for (const sp of FISH_SPECIES) {
-      if (!presentIds.has(sp.id) && entitiesRef.current.length < AQUARIUM_MAX_FISH) {
-        entitiesRef.current.push(makeFishEntity(sp, w, h, true));
-        added += 1;
-      }
-    }
-    if (added === 0) {
-      spawnOneFish(undefined, true);
-    } else {
-      entitiesRef.current.sort((a, b) => a.depth - b.depth);
-      addedCountRef.current += added;
-      lastEventTextRef.current = `已迎入其余 ${added} 种深海伙伴，16 种海洋生物齐聚！`;
-    }
+    popupsRef.current.push({
+      x: Math.max(150, Math.min(w - 150, victims[0].x)),
+      y: Math.max(115, Math.min(h - 140, victims[0].y - 16)),
+      vy: -22,
+      text: `-${victims.length} 尾鱼受惊逃离`,
+      subtext: '请降低噪音，重新蓄满安静进度',
+      color: '#fb7185',
+      life: 2.1,
+      maxLife: 2.1,
+    });
+
+    const remainingIds = entitiesRef.current
+      .filter((f) => !f.fleeing)
+      .map((f) => f.species.id);
+    stateRef.current.onTankResidentsChange(remainingIds);
   };
 
   const dropFoodShower = (cx?: number, cy?: number, count = 8) => {
@@ -405,17 +557,6 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
     }
   };
 
-  // Seed initial starter fish population once on mount
-  useEffect(() => {
-    if (initializedRef.current) return;
-    initializedRef.current = true;
-    const w = canvasRef.current?.clientWidth || 1200;
-    const h = canvasRef.current?.clientHeight || 640;
-    const starters = createInitialAquariumSpecies();
-    entitiesRef.current = starters.map((sp) => makeFishEntity(sp, w, h, false));
-    entitiesRef.current.sort((a, b) => a.depth - b.depth);
-  }, []);
-
   // Seed hydrothermal & ambient bubbles
   useEffect(() => {
     if (bubblesRef.current.length === 0) {
@@ -429,7 +570,7 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
     }
   }, []);
 
-  // Main 60fps Flicker-Free Cinema Aquarium Engine
+  // Main 60fps Flicker-Free Blue Hole Aquarium Engine
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -446,7 +587,6 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
       const h = parent.clientHeight;
       const nextW = Math.max(1, Math.floor(w * dpr));
       const nextH = Math.max(1, Math.floor(h * dpr));
-      // Guard against redundant WebKit Metal backing-store reallocation (eliminates flicker!)
       if (canvas.width !== nextW || canvas.height !== nextH) {
         canvas.width = nextW;
         canvas.height = nextH;
@@ -533,6 +673,171 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
       branch(baseX + 9 * scale, baseY, -Math.PI / 2 - 0.36, 24 * scale, 3);
     };
 
+    /** Subtle Cobra-style dive boat silhouette gently bobbing on the sunlit surface (Dave the Diver tribute). */
+    const drawSurfaceBoat = (
+      ctx: CanvasRenderingContext2D,
+      w: number,
+      timeSec: number,
+      lightMode: boolean,
+    ) => {
+      const bx = w * 0.16;
+      const bobY = 16 + Math.sin(timeSec * 1.4) * 2.4;
+      const tilt = Math.sin(timeSec * 1.15 + 0.6) * 0.032;
+
+      ctx.save();
+      ctx.translate(bx, bobY);
+      ctx.rotate(tilt);
+
+      // Submerged hull underside
+      ctx.fillStyle = lightMode ? 'rgba(15, 23, 42, 0.28)' : 'rgba(251, 191, 36, 0.26)';
+      ctx.beginPath();
+      ctx.moveTo(-46, 0);
+      ctx.quadraticCurveTo(-24, 11, 0, 12);
+      ctx.quadraticCurveTo(30, 11, 50, -1);
+      ctx.lineTo(44, -7);
+      ctx.lineTo(-42, -7);
+      ctx.closePath();
+      ctx.fill();
+
+      // Yellow trim stripe (iconic Cobra dive boat accent)
+      ctx.strokeStyle = lightMode ? 'rgba(217, 119, 6, 0.55)' : 'rgba(251, 191, 36, 0.45)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-36, 1);
+      ctx.quadraticCurveTo(0, 6, 40, 1);
+      ctx.stroke();
+
+      // Anchor line trailing gently into the water
+      ctx.strokeStyle = lightMode ? 'rgba(15, 23, 42, 0.16)' : 'rgba(186, 230, 253, 0.16)';
+      ctx.lineWidth = 1.1;
+      ctx.setLineDash([4, 5]);
+      ctx.beginPath();
+      ctx.moveTo(28, 8);
+      ctx.quadraticCurveTo(32 + Math.sin(timeSec * 0.9) * 4, 38, 25, 72);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    };
+
+    /** Subtle Sea People glowing monolith silhouettes appearing at Lv.5-6 deep zones. */
+    const drawAbyssalRuins = (
+      ctx: CanvasRenderingContext2D,
+      w: number,
+      h: number,
+      level: number,
+      timeSec: number,
+      lightMode: boolean,
+    ) => {
+      if (level < 5) return;
+      const intensity = level >= 6 ? 1 : 0.55;
+      const pillars = [
+        { x: w * 0.29, ph: h * 0.26, pw: 22 },
+        { x: w * 0.69, ph: h * 0.3, pw: 26 },
+      ];
+      ctx.save();
+      for (let i = 0; i < pillars.length; i += 1) {
+        const p = pillars[i];
+        const topY = h * 0.87 - p.ph;
+        ctx.fillStyle = lightMode
+          ? `rgba(12, 74, 110, ${(0.22 * intensity).toFixed(2)})`
+          : `rgba(8, 28, 52, ${(0.72 * intensity).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.moveTo(p.x - p.pw * 0.65, h * 0.89);
+        ctx.lineTo(p.x - p.pw * 0.48, topY);
+        ctx.lineTo(p.x + p.pw * 0.48, topY + 6);
+        ctx.lineTo(p.x + p.pw * 0.65, h * 0.89);
+        ctx.closePath();
+        ctx.fill();
+
+        // Bioluminescent ancient rune glow
+        const pulse = 0.55 + Math.sin(timeSec * 1.3 + i * 2.1) * 0.25;
+        ctx.strokeStyle =
+          level >= 6
+            ? `rgba(251, 191, 36, ${(0.42 * pulse * intensity).toFixed(2)})`
+            : `rgba(103, 232, 249, ${(0.4 * pulse * intensity).toFixed(2)})`;
+        ctx.lineWidth = 1.6;
+        for (let r = 0; r < 3; r += 1) {
+          const ry = topY + 24 + r * 26;
+          ctx.beginPath();
+          ctx.moveTo(p.x - 5, ry);
+          ctx.lineTo(p.x, ry - 5);
+          ctx.lineTo(p.x + 5, ry);
+          ctx.lineTo(p.x, ry + 5);
+          ctx.closePath();
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    };
+
+    /** Right-edge Dave-the-Diver Blue Hole depth gauge highlighting current aquarium level. */
+    const drawDepthRuler = (
+      ctx: CanvasRenderingContext2D,
+      w: number,
+      h: number,
+      currentLevel: number,
+      lightMode: boolean,
+    ) => {
+      if (w < 680) return;
+      const x = w - 24;
+      const topY = 82;
+      const bottomY = Math.max(topY + 130, h - 175);
+      const span = bottomY - topY;
+
+      ctx.save();
+      // Vertical track line
+      ctx.strokeStyle = lightMode ? 'rgba(15, 23, 42, 0.22)' : 'rgba(186, 230, 253, 0.2)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x, topY);
+      ctx.lineTo(x, bottomY);
+      ctx.stroke();
+
+      const total = AQUARIUM_LEVELS.length;
+      for (let i = 0; i < total; i += 1) {
+        const lvl = AQUARIUM_LEVELS[i];
+        const ratio = i / Math.max(1, total - 1);
+        const y = topY + ratio * span;
+        const reached = lvl.level <= currentLevel;
+        const isCurrent = lvl.level === currentLevel;
+
+        ctx.strokeStyle = reached
+          ? lvl.accentColor
+          : lightMode
+            ? 'rgba(15, 23, 42, 0.25)'
+            : 'rgba(148, 163, 184, 0.28)';
+        ctx.lineWidth = isCurrent ? 2.4 : 1.2;
+        ctx.beginPath();
+        ctx.moveTo(x - (isCurrent ? 10 : 6), y);
+        ctx.lineTo(x + 2, y);
+        ctx.stroke();
+
+        if (isCurrent) {
+          ctx.fillStyle = lvl.accentColor;
+          ctx.beginPath();
+          ctx.arc(x, y, 4.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.font = isCurrent
+          ? '700 10.5px -apple-system, BlinkMacSystemFont, sans-serif'
+          : '600 9.5px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = isCurrent
+          ? lvl.accentColor
+          : reached
+            ? lightMode
+              ? 'rgba(15, 23, 42, 0.65)'
+              : 'rgba(224, 242, 254, 0.62)'
+            : lightMode
+              ? 'rgba(15, 23, 42, 0.35)'
+              : 'rgba(148, 163, 184, 0.38)';
+        ctx.fillText(`Lv.${lvl.level} ${lvl.depthLabel}`, x - 14, y);
+      }
+      ctx.restore();
+    };
+
     const draw = (now: number) => {
       const dt = Math.min(0.045, Math.max(0.006, (now - lastTime) / 1000));
       lastTime = now;
@@ -551,7 +856,13 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
         currentLiveDb: liveDb,
         audioLive: isLive,
         sensitivity: fleeSensitivity,
+        spawnIntervalSec: currentSpawnInterval,
+        noiseFleeCount: currentFleeCount,
+        levelProgress: lvlProg,
       } = stateRef.current;
+
+      const currentLevel = lvlProg.current.level;
+      const biome = LEVEL_BIOMES[currentLevel] ?? LEVEL_BIOMES[1];
       const lightMode = cfg.displayMode === 'light';
       const growthScale = computeFishGrowthScale(snap.quietSeconds);
       const viewScale = Math.min(1.65, Math.max(0.95, w / 1120));
@@ -560,10 +871,8 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
       // Live decibel, rolling quiet-room ambient floor & sudden spike tracking
       const effectiveDb = isLive ? liveDb : snap.currentDb;
       const dbSpikeDelta = isLive ? Math.max(0, liveDb - prevDbRef.current) : 0;
-      // ~0.45s decay so 100ms-sampled claps/knocks stay visible across frames
       prevDbRef.current = prevDbRef.current + (effectiveDb - prevDbRef.current) * Math.min(1, dt * 2.2);
 
-      // Slow-tracking room quiet floor (never rises into warning/speech range)
       if (effectiveDb < ambientFloorRef.current) {
         ambientFloorRef.current +=
           (Math.max(18, effectiveDb) - ambientFloorRef.current) * Math.min(1, dt * 1.2);
@@ -588,7 +897,7 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
         (liveScare - peakScareRef.current) * Math.min(1, dt * scareRate);
       const scare = peakScareRef.current;
 
-      // --- RESPONSIVE MULTI-TIER NOISE FLEEING (ACTIVE WHENEVER MIC OR SESSION IS LIVE) ---
+      // --- RESPONSIVE CONFIGURABLE NOISE FLEEING ---
       const fleePlan =
         isLive || snap.running
           ? computeNoiseFleePlan({
@@ -600,10 +909,10 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
               dbSpikeDelta,
               status: snap.status,
               sensitivityOffsetDb: SENSITIVITY_CONFIG[fleeSensitivity].offsetDb,
+              configuredFleeCount: currentFleeCount,
             })
           : null;
 
-      // Cooldown resets faster once room quiets down so the next burst reacts instantaneously
       fleeCooldownRef.current = Math.max(
         0,
         fleeCooldownRef.current - dt * (fleePlan === null ? 2.5 : 1.0),
@@ -612,7 +921,6 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
       if (fleePlan !== null) {
         const sevRank =
           fleePlan.severity === 'burst' ? 3 : fleePlan.severity === 'strong' ? 2 : 1;
-        // Escalation override: if noise suddenly jumps up a tier (e.g., quiet/mild -> loud burst), flee NOW!
         if (sevRank > lastSeverityRankRef.current && fleeCooldownRef.current > 0.12) {
           fleeCooldownRef.current = 0;
         }
@@ -624,10 +932,10 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
       } else {
         lastSeverityRankRef.current = 0;
         if (!explicitlyPaused) {
-          // --- EVERY 30 SECONDS OF CALM SPAWNS +1 NEW FISH (SAME OR DIFFERENT SPECIES) ---
+          // --- EVERY `currentSpawnInterval` SECONDS OF QUIET SPAWNS +1 NEW FISH ---
           spawnElapsedRef.current += dt;
-          if (spawnElapsedRef.current >= AQUARIUM_SPAWN_INTERVAL_SEC) {
-            spawnElapsedRef.current -= AQUARIUM_SPAWN_INTERVAL_SEC;
+          if (spawnElapsedRef.current >= currentSpawnInterval) {
+            spawnElapsedRef.current -= currentSpawnInterval;
             spawnOneFish(undefined, true);
           }
         }
@@ -638,6 +946,7 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
         lastUiSync = now;
         const residents = entitiesRef.current.filter((f) => !f.fleeing);
         const speciesSet = new Set(residents.map((f) => f.species.id));
+        const tankPointsValue = residents.reduce((sum, f) => sum + f.species.points, 0);
         const mood: TankStats['mood'] =
           residents.length === 0
             ? 'empty'
@@ -650,10 +959,11 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
         setTankStats({
           activeCount: residents.length,
           speciesCount: speciesSet.size,
+          tankPointsValue,
           addedCount: addedCountRef.current,
           scaredAwayCount: scaredAwayCountRef.current,
-          nextSpawnSec: Math.max(0, Math.ceil(AQUARIUM_SPAWN_INTERVAL_SEC - spawnElapsedRef.current)),
-          spawnProgress: Math.min(1, spawnElapsedRef.current / AQUARIUM_SPAWN_INTERVAL_SEC),
+          nextSpawnSec: Math.max(0, Math.ceil(currentSpawnInterval - spawnElapsedRef.current)),
+          spawnProgress: Math.min(1, spawnElapsedRef.current / Math.max(1, currentSpawnInterval)),
           mood,
           lastEventText: lastEventTextRef.current,
         });
@@ -662,30 +972,24 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      // 1) Steady, lush multi-stop deep ocean gradient (NO sudden flashing color swaps!)
+      // 1) Level-reactive Blue Hole ocean gradient (zero flashing!)
       const oceanGrad = ctx.createLinearGradient(0, 0, 0, h);
-      if (lightMode) {
-        oceanGrad.addColorStop(0, '#c7effc');
-        oceanGrad.addColorStop(0.28, '#38bdf8');
-        oceanGrad.addColorStop(0.7, '#0369a1');
-        oceanGrad.addColorStop(1, '#082f49');
-      } else {
-        oceanGrad.addColorStop(0, '#0a3d5c');
-        oceanGrad.addColorStop(0.32, '#062640');
-        oceanGrad.addColorStop(0.72, '#031528');
-        oceanGrad.addColorStop(1, '#010812');
-      }
+      const stops = lightMode ? biome.lightStops : biome.darkStops;
+      oceanGrad.addColorStop(0, stops[0]);
+      oceanGrad.addColorStop(0.3, stops[1]);
+      oceanGrad.addColorStop(0.72, stops[2]);
+      oceanGrad.addColorStop(1, stops[3]);
       ctx.fillStyle = oceanGrad;
       ctx.fillRect(0, 0, w, h);
 
-      // 2) Smooth Volumetric Tyndall God Rays (steady serene cyan, zero strobe!)
+      // 2) Smooth Volumetric Tyndall God Rays (steady serene ocean light)
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
       for (let i = 0; i < 6; i += 1) {
         const beamX = w * (0.08 + i * 0.17) + Math.sin(timeSec * 0.35 + i * 1.1) * 42;
         const beamW = 55 + (i % 3) * 28;
         const beamGrad = ctx.createLinearGradient(beamX, 0, beamX + 140, h * 0.86);
-        beamGrad.addColorStop(0, lightMode ? 'rgba(255, 255, 255, 0.25)' : 'rgba(125, 211, 252, 0.15)');
+        beamGrad.addColorStop(0, lightMode ? biome.rayColorLight : biome.rayColorDark);
         beamGrad.addColorStop(0.6, 'rgba(56, 189, 248, 0.04)');
         beamGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
         ctx.fillStyle = beamGrad;
@@ -699,7 +1003,8 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
       }
       ctx.restore();
 
-      // 3) Steady Natural Multi-Harmonic Water Surface (constant physical wave rhythm)
+      // 3) Steady Natural Water Surface + Cobra Dive Boat Silhouette
+      drawSurfaceBoat(ctx, w, timeSec, lightMode);
       ctx.save();
       const waveAmp = 3.2;
       const waveFreq = 0.012;
@@ -720,7 +1025,7 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
       }
       ctx.restore();
 
-      // 4) Far abyssal ridge silhouette
+      // 4) Far abyssal ridge silhouette & Lv.5-6 Sea People glowing ruins
       ctx.fillStyle = lightMode ? 'rgba(6, 54, 82, 0.25)' : 'rgba(2, 14, 27, 0.72)';
       ctx.beginPath();
       ctx.moveTo(0, h);
@@ -731,6 +1036,8 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
       ctx.lineTo(w, h);
       ctx.closePath();
       ctx.fill();
+
+      drawAbyssalRuins(ctx, w, h, currentLevel, timeSec, lightMode);
 
       // 5) Coral Sandbed + Procedural Underwater Caustics
       const sandGrad = ctx.createLinearGradient(0, h * 0.8, 0, h);
@@ -779,16 +1086,17 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
       drawGlowingAnemone(ctx, w * 0.23, h * 0.875, 0.78, timeSec, 'rgba(56, 189, 248, 0.65)', '#bae6fd');
       drawGlowingAnemone(ctx, w * 0.76, h * 0.885, 0.82, timeSec, 'rgba(192, 132, 252, 0.68)', '#f5d0fe');
 
-      // 7) Bioluminescent Plankton (steady oceanic drift)
+      // 7) Bioluminescent Plankton (steady oceanic drift, richer at deeper levels)
+      const planktonCount = 46 + currentLevel * 8;
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
-      for (let i = 0; i < 60; i += 1) {
+      for (let i = 0; i < planktonCount; i += 1) {
         const px =
           ((i * 97.13 + timeSec * 7.5 * (0.7 + (i % 4) * 0.22)) % (w + 40)) - 20;
         const py =
           ((i * 53.7 + Math.sin(timeSec * 0.65 + i) * 10) % (h * 0.84)) + h * 0.04;
         const pr = 0.75 + (i % 3) * 0.6;
-        ctx.fillStyle = i % 5 === 0 ? '#67e8f9' : i % 7 === 0 ? '#c084fc' : '#bae6fd';
+        ctx.fillStyle = i % 5 === 0 ? '#67e8f9' : i % 7 === 0 ? '#c084fc' : biome.planktonTint;
         ctx.globalAlpha = 0.22 + (i % 5) * 0.11;
         ctx.beginPath();
         ctx.arc(px, py, pr, 0, Math.PI * 2);
@@ -869,7 +1177,6 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
         }
 
         if (fish.fleeing) {
-          // FLEEING FISH: Streamlined dart cleanly off the tank edge
           const side = fish.fleeSide ?? (fish.x < w * 0.5 ? -1 : 1);
           const targetVx = side * (500 + fish.species.speed * 140);
           fish.vx += (targetVx - fish.vx) * Math.min(1, dt * 7.5);
@@ -899,13 +1206,11 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
             });
           }
 
-          // Once completely outside the viewport, permanently remove the scared-away fish!
           if (fish.x < -140 || fish.x > w + 140) {
             fishes.splice(i, 1);
             continue;
           }
         } else {
-          // RESIDENT FISH: Unhurried, realistic underwater cruising & smooth 3D turning
           fish.panicTimer = Math.max(0, fish.panicTimer - dt);
           const effectiveTargetScare = fish.panicTimer > 0 ? Math.max(scare, 0.7) : scare;
           const reactRate = effectiveTargetScare > fish.scaredLevel ? 4.5 : 1.0;
@@ -917,7 +1222,6 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
           const baseCruise = fish.species.speed * (isLargeBg ? 26 : 36);
           const seed = fish.driftSeed ?? 0;
 
-          // Gentle Boids Flocking for schooling species
           if (fish.species.schooling) {
             let sepX = 0;
             let sepY = 0;
@@ -957,7 +1261,6 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
             }
           }
 
-          // Smooth food-seeking behavior
           if (!isLargeBg && !isJelly && fish.scaredLevel < 0.45 && foodsRef.current.length > 0) {
             let nearestFood: FoodPellet | null = null;
             let nearestDist = 240;
@@ -993,7 +1296,6 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
             }
           }
 
-          // Gentle cursor wake interaction
           if (pointerRef.current.active && !isLargeBg) {
             const pdx = fish.x - pointerRef.current.x;
             const pdy = fish.y - pointerRef.current.y;
@@ -1019,7 +1321,6 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
             fish.vy *= Math.pow(0.28, dt);
           }
 
-          // Smooth, deliberate boundary steering (no abrupt wall bounce)
           const marginX = isLargeBg ? w * 0.14 : w * 0.085;
           const minY = isLargeBg ? h * 0.14 : h * 0.15;
           const maxY = isLargeBg ? h * 0.56 : h * 0.78;
@@ -1028,7 +1329,6 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
           if (fish.y < minY) fish.vy += 48 * dt;
           if (fish.y > maxY) fish.vy -= 48 * dt;
 
-          // Keep vertical climb/dive naturally shallow for real side-view aquarium poise
           if (!isJelly) {
             const maxVy = baseCruise * 0.36;
             fish.vy = Math.max(-maxVy, Math.min(maxVy, fish.vy));
@@ -1045,7 +1345,6 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
           fish.y += fish.vy * dt;
           fish.y = Math.max(46, Math.min(h * 0.89, fish.y));
 
-          // Hysteresis prevents rapid left/right facing flicker during gentle turns
           if (Math.abs(fish.vx) > 9) {
             fish.facing = fish.vx >= 0 ? 1 : -1;
           }
@@ -1092,11 +1391,11 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
         drawArticulatedCreature(ctx, fish, growthScale, timeSec, viewScale);
       }
 
-      // 12) Foreground Reef Caves (constant calm anemone sway)
+      // 12) Foreground Reef Caves
       drawCoralShelter(ctx, w * 0.072, h * 0.9, 126, 1, lightMode, timeSec);
       drawCoralShelter(ctx, w * 0.928, h * 0.9, 132, -1, lightMode, timeSec);
 
-      // 13) Smooth Acoustic Ripple Rings (non-flashing radial rings)
+      // 13) Smooth Acoustic Ripple Rings
       shockwavesRef.current = shockwavesRef.current.filter((sw) => sw.alpha > 0.015);
       for (const sw of shockwavesRef.current) {
         sw.r += 420 * dt;
@@ -1128,7 +1427,50 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
         ctx.restore();
       }
 
-      // 15) Gentle Cinematic Edge Vignette (NO red/yellow screen flash!)
+      // 15) Floating Dave-the-Diver Score & Event Popups
+      popupsRef.current = popupsRef.current.filter((p) => p.life > 0);
+      for (const p of popupsRef.current) {
+        p.life -= dt;
+        p.y += p.vy * dt;
+        p.vy *= Math.pow(0.65, dt);
+        const fade = Math.min(1, p.life * 1.4, (p.maxLife - p.life) * 6 + 0.2);
+
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, fade));
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        ctx.font = '800 15px "Avenir Next", "PingFang SC", sans-serif';
+        const mainW = ctx.measureText(p.text).width;
+        ctx.font = '600 11px "PingFang SC", sans-serif';
+        const subW = p.subtext ? ctx.measureText(p.subtext).width : 0;
+        const boxW = Math.max(mainW, subW) + 28;
+        const boxH = p.subtext ? 44 : 28;
+
+        ctx.fillStyle = 'rgba(3, 15, 28, 0.82)';
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(p.x - boxW / 2, p.y - boxH / 2, boxW, boxH, 12);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = p.color;
+        ctx.font = '800 14.5px "Avenir Next", "PingFang SC", sans-serif';
+        ctx.fillText(p.text, p.x, p.subtext ? p.y - 7 : p.y);
+
+        if (p.subtext) {
+          ctx.fillStyle = '#e2f2fc';
+          ctx.font = '600 10.5px "PingFang SC", sans-serif';
+          ctx.fillText(p.subtext, p.x, p.y + 10);
+        }
+        ctx.restore();
+      }
+
+      // 16) Blue Hole Depth Ruler Gauge
+      drawDepthRuler(ctx, w, h, currentLevel, lightMode);
+
+      // 17) Gentle Cinematic Edge Vignette
       const vignette = ctx.createRadialGradient(
         w * 0.5,
         h * 0.5,
@@ -1138,7 +1480,7 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
         Math.max(w, h) * 0.76,
       );
       vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
-      vignette.addColorStop(1, lightMode ? 'rgba(2, 26, 43, 0.24)' : 'rgba(0, 5, 12, 0.48)');
+      vignette.addColorStop(1, lightMode ? 'rgba(2, 26, 43, 0.24)' : 'rgba(0, 5, 12, 0.46)');
       ctx.fillStyle = vignette;
       ctx.fillRect(0, 0, w, h);
 
@@ -1180,6 +1522,9 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
     }
   };
 
+  const currentWeights = levelProgress.current.rarityWeights;
+  const rarePlusPct = currentWeights['稀有'] + currentWeights['史诗'] + currentWeights['传说'];
+
   return (
     <div className="aquarium-theme">
       <canvas
@@ -1190,21 +1535,36 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
         onPointerLeave={() => {
           pointerRef.current.active = false;
         }}
-        title="点击水面投喂发光鱼食 · 每安静 30 秒增加一条鱼 · 出现噪音会把鱼吓跑减少"
+        title={`点击水面投喂发光鱼食 · 每安静 ${spawnIntervalSec} 秒游入 1 条鱼并加分 · 噪音将吓走 ${noiseFleeCount} 尾鱼`}
       />
 
       {!immersiveView ? (
         <div className="aquarium-hero">
-          <StageHero snapshot={snapshot} settings={settings} audioLive={audioLive} onDark />
+          <StageHero
+            snapshot={snapshot}
+            settings={settings}
+            levelProgress={levelProgress}
+            sessionAquariumPoints={sessionAquariumPoints}
+            audioLive={audioLive}
+            onDark
+          />
         </div>
       ) : (
         <div className="aquarium-mini-hud glass-panel">
-          <span className={`aquarium-mood-dot is-${tankStats.mood === 'empty' ? 'panic' : tankStats.mood}`} />
+          <span
+            className={`aquarium-mood-dot is-${tankStats.mood === 'empty' ? 'panic' : tankStats.mood}`}
+          />
+          <strong className="tabular-nums" style={{ color: levelProgress.current.accentColor }}>
+            Lv.{levelProgress.current.level}
+          </strong>
+          <span className="aquarium-mini-sep" />
           <strong className="tabular-nums">{currentLiveDb.toFixed(1)} dB</strong>
           <span className="aquarium-mini-sep" />
           <span className="tabular-nums">鱼群 {tankStats.activeCount} 尾</span>
           <span className="aquarium-mini-sep" />
-          <span className="tabular-nums">连续安静 {formatDuration(snapshot.currentStreakSeconds)}</span>
+          <span className="tabular-nums">积分 {levelProgress.totalPoints}</span>
+          <span className="aquarium-mini-sep" />
+          <span className="tabular-nums">专注 {formatDuration(snapshot.currentStreakSeconds)}</span>
           <button
             type="button"
             className="btn aquarium-mini-btn"
@@ -1215,27 +1575,55 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
         </div>
       )}
 
-      {/* Bottom-left: Dynamic Fish Population Counter & 30s Spawn Progress */}
+      {/* Bottom-left: Blue Hole Level, Rare Odds & Next Fish Radar */}
       <div className="aquarium-dex">
         <div className="aquarium-dex-head">
           <div className="aquarium-dex-title">
-            <span className="aquarium-dex-icon">
+            <span
+              className="aquarium-dex-icon"
+              style={{
+                color: levelProgress.current.accentColor,
+                borderColor: `${levelProgress.current.accentColor}44`,
+              }}
+            >
               <Fish size={16} />
             </span>
             <div>
-              <strong>深海生态馆 · {tankStats.activeCount} 尾鱼群</strong>
+              <strong>
+                Lv.{levelProgress.current.level} {levelProgress.current.name} · {tankStats.activeCount} 尾鱼群
+              </strong>
               <span className="tabular-nums">
-                当前 {tankStats.speciesCount}/{FISH_SPECIES.length} 种 · 游入 +{tankStats.addedCount} · 吓跑 -{tankStats.scaredAwayCount}
+                总积分 {levelProgress.totalPoints} · 缸内 {tankStats.tankPointsValue} 分 · +{tankStats.addedCount} / -{tankStats.scaredAwayCount}
               </span>
             </div>
           </div>
-          {onOpenAquariumCatalog && (
-            <button type="button" className="btn aquarium-dex-btn" onClick={onOpenAquariumCatalog}>
-              <BookOpen size={13} />
-              图鉴
-            </button>
-          )}
+          <button
+            type="button"
+            className="btn aquarium-dex-btn"
+            onClick={() => onOpenAquariumCatalog('marinca')}
+            title="打开蓝洞海洋图鉴与等级概率表 (B)"
+          >
+            <BookOpen size={13} />
+            图鉴
+          </button>
         </div>
+
+        <button
+          type="button"
+          className="aquarium-odds-strip"
+          onClick={() => onOpenAquariumCatalog('levels')}
+          title="点击查看各等级升级积分与完整稀有度概率表"
+        >
+          <span className="aquarium-odds-label">
+            <Compass size={11} />
+            {levelProgress.current.depthLabel} · 稀有+ {rarePlusPct}% · 传说 {currentWeights['传说']}%
+          </span>
+          <span className="aquarium-odds-next tabular-nums">
+            {levelProgress.isMaxLevel
+              ? '已满级'
+              : `距 Lv.${levelProgress.next?.level} 差 ${levelProgress.pointsRemaining} 分`}
+          </span>
+        </button>
 
         <div className={`aquarium-mood-bar is-${tankStats.mood === 'empty' ? 'panic' : tankStats.mood}`}>
           <span className="aquarium-mood-dot" />
@@ -1245,11 +1633,11 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
         <div className="aquarium-next">
           <div className="aquarium-next-row">
             <span>
-              <Sparkles size={12} /> 下条新鱼入缸（每 30 秒随机增员）
+              <Sparkles size={12} /> 下条新鱼入缸（安静 {spawnIntervalSec} 秒）
             </span>
             <b className="tabular-nums">
               {tankStats.activeCount >= AQUARIUM_MAX_FISH
-                ? '已满缸'
+                ? `满缸 · 获分 ${tankStats.nextSpawnSec}s`
                 : `${tankStats.nextSpawnSec}s`}
             </b>
           </div>
@@ -1259,17 +1647,73 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
         </div>
       </div>
 
-      {/* Bottom-right: Interactive Controls */}
+      {/* Bottom-right: Dave-the-Diver Quick Rule Steppers & Interactive Controls */}
       <div className="aquarium-controls glass-panel">
-        <button
-          type="button"
-          className="btn aquarium-ctrl-btn"
-          onClick={populateAllSpecies}
-          title="召唤全部 16 种海洋生物入缸"
+        <div
+          className="aquarium-stepper"
+          title="调整安静多久游来 1 条新鱼（5s–300s，可在设置中精细调节）"
         >
-          <PlusCircle size={13} />
-          <span>集齐 16 种</span>
-        </button>
+          <span className="aquarium-stepper-label">入鱼</span>
+          <button
+            type="button"
+            className="aquarium-step-btn"
+            onClick={() =>
+              onUpdateSettings({
+                aquariumSpawnIntervalSec: stepSpawnInterval(spawnIntervalSec, -1),
+              })
+            }
+            aria-label="缩短入鱼间隔"
+          >
+            <Minus size={11} />
+          </button>
+          <b className="tabular-nums">{spawnIntervalSec}s</b>
+          <button
+            type="button"
+            className="aquarium-step-btn"
+            onClick={() =>
+              onUpdateSettings({
+                aquariumSpawnIntervalSec: stepSpawnInterval(spawnIntervalSec, 1),
+              })
+            }
+            aria-label="延长入鱼间隔"
+          >
+            <Plus size={11} />
+          </button>
+        </div>
+
+        <div
+          className="aquarium-stepper"
+          title="调整每次出现噪音时吓走的鱼数量（1–10 尾）"
+        >
+          <span className="aquarium-stepper-label">吓走</span>
+          <button
+            type="button"
+            className="aquarium-step-btn"
+            disabled={noiseFleeCount <= AQUARIUM_MIN_NOISE_FLEE_COUNT}
+            onClick={() =>
+              onUpdateSettings({
+                aquariumNoiseFleeCount: clampNoiseFleeCount(noiseFleeCount - 1),
+              })
+            }
+            aria-label="减少噪音吓走鱼数"
+          >
+            <Minus size={11} />
+          </button>
+          <b className="tabular-nums">{noiseFleeCount}尾</b>
+          <button
+            type="button"
+            className="aquarium-step-btn"
+            disabled={noiseFleeCount >= AQUARIUM_MAX_NOISE_FLEE_COUNT}
+            onClick={() =>
+              onUpdateSettings({
+                aquariumNoiseFleeCount: clampNoiseFleeCount(noiseFleeCount + 1),
+              })
+            }
+            aria-label="增加噪音吓走鱼数"
+          >
+            <Plus size={11} />
+          </button>
+        </div>
 
         <button
           type="button"
@@ -1278,13 +1722,17 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
           title="向鱼缸播撒发光鱼食"
         >
           <Utensils size={13} />
-          <span>投喂鱼食</span>
+          <span>投喂</span>
         </button>
 
         <button
           type="button"
           className={`btn aquarium-ctrl-btn ${sensitivity === 'high' ? 'is-active' : ''}`}
-          onClick={cycleSensitivity}
+          onClick={() =>
+            onUpdateSettings({
+              aquariumSensitivity: SENSITIVITY_CONFIG[sensitivity].next,
+            })
+          }
           title={SENSITIVITY_CONFIG[sensitivity].hint}
         >
           <Gauge size={13} />
@@ -1294,21 +1742,21 @@ export const ZenAquariumTheme: React.FC<ThemeVisualProps> = ({
         <button
           type="button"
           className="btn aquarium-ctrl-btn is-scare"
-          onClick={() => scareFishAway(2)}
-          title="模拟声波惊吓，立即吓跑两条鱼游出鱼缸"
+          onClick={() => scareFishAway(noiseFleeCount)}
+          title={`模拟噪音惊吓，立即吓走 ${noiseFleeCount} 尾鱼`}
         >
           <Zap size={13} />
-          <span>声波惊吓</span>
+          <span>吓走测试</span>
         </button>
 
         <button
           type="button"
           className={`btn aquarium-ctrl-btn ${immersiveView ? 'is-active' : ''}`}
           onClick={() => setImmersiveView((v) => !v)}
-          title="隐藏中央计时面板，纯享动态水族箱"
+          title="隐藏中央计时面板，纯享蓝洞动态水族箱"
         >
           {immersiveView ? <Eye size={13} /> : <EyeOff size={13} />}
-          <span>{immersiveView ? '显示面板' : '纯享观赏'}</span>
+          <span>{immersiveView ? '面板' : '纯享'}</span>
         </button>
       </div>
     </div>

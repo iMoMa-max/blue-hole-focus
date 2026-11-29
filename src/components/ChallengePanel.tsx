@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { Award, Flame, ShieldAlert, Star, Timer, Volume2, Zap } from 'lucide-react';
+import { Award, Compass, Flame, ShieldAlert, Sparkles, Timer, Volume2 } from 'lucide-react';
 import { AudioSourceMode } from '../audio/AudioMonitor';
+import { AquariumLevelProgress } from '../core/aquarium';
 import { formatDuration } from '../core/QuietEngine';
-import { ClassHonorProfile, EngineSnapshot, QuietSettings } from '../core/types';
+import { EngineSnapshot, QuietSettings } from '../core/types';
 
 interface ChallengePanelProps {
   snapshot: EngineSnapshot;
   settings: QuietSettings;
-  honor: ClassHonorProfile;
+  levelProgress: AquariumLevelProgress;
   audioMode: AudioSourceMode;
   demoDb: number;
   onStartChallenge: (seconds: number) => void;
@@ -26,7 +27,7 @@ const CHALLENGE_PRESETS = [
 export const ChallengePanel: React.FC<ChallengePanelProps> = ({
   snapshot,
   settings,
-  honor,
+  levelProgress,
   audioMode,
   demoDb,
   onStartChallenge,
@@ -35,11 +36,11 @@ export const ChallengePanel: React.FC<ChallengePanelProps> = ({
 }) => {
   const [customOpen, setCustomOpen] = useState(false);
   const [customMinutes, setCustomMinutes] = useState(
-    Math.max(1, Math.round(settings.challengeDurationSeconds / 60) || 15),
+    Math.max(1, Math.round(settings.challengeDurationSeconds / 60) || 20),
   );
 
   useEffect(() => {
-    setCustomMinutes(Math.max(1, Math.round(settings.challengeDurationSeconds / 60) || 15));
+    setCustomMinutes(Math.max(1, Math.round(settings.challengeDurationSeconds / 60) || 20));
   }, [settings.challengeDurationSeconds]);
 
   const isPresetActive = (seconds: number) =>
@@ -50,9 +51,9 @@ export const ChallengePanel: React.FC<ChallengePanelProps> = ({
 
   const timerLabel = snapshot.challengeRemainingSeconds !== null
     ? snapshot.challengeCompleted
-      ? '挑战已完成'
-      : '挑战倒计时'
-    : '自由守护时长';
+      ? '下潜完成'
+      : '下潜倒计时'
+    : '自由潜行时长';
   const timerValue = snapshot.challengeRemainingSeconds !== null
     ? snapshot.challengeRemainingSeconds
     : snapshot.totalSeconds;
@@ -90,7 +91,7 @@ export const ChallengePanel: React.FC<ChallengePanelProps> = ({
               title={
                 preset.seconds === 0
                   ? '切换为自由正计时'
-                  : `开始一轮 ${preset.label}安静挑战`
+                  : `开始一轮 ${preset.label}蓝洞专注`
               }
             >
               {preset.label}
@@ -138,16 +139,16 @@ export const ChallengePanel: React.FC<ChallengePanelProps> = ({
             max={85}
             value={demoDb}
             onChange={(event) => onDemoDbChange(Number(event.target.value))}
-            aria-label="模拟教室声压"
+            aria-label="模拟环境声压"
           />
           <span className="challenge-demo-value tabular-nums">{demoDb} dB</span>
           <button
             type="button"
             className="btn challenge-demo-btn"
             onClick={() => onDemoBurst(settings.breachDb + 12, 900)}
-            title="模拟一声咳嗽或掉笔（小于容忍时长，不应中断连胜）"
+            title="模拟短暂响动（测试瞬间噪音吓跑鱼群）"
           >
-            咳嗽测试
+            轻响测试
           </button>
           <button
             type="button"
@@ -155,7 +156,7 @@ export const ChallengePanel: React.FC<ChallengePanelProps> = ({
             onClick={() =>
               onDemoBurst(settings.breachDb + 15, (settings.graceSeconds + 1.4) * 1000)
             }
-            title="模拟持续喧哗，触发护盾倒计时与超标状态"
+            title="模拟持续喧哗，触发鱼群逃离与超标状态"
           >
             喧哗测试
           </button>
@@ -185,15 +186,15 @@ export const ChallengePanel: React.FC<ChallengePanelProps> = ({
           </span>
         </div>
         <div className="challenge-stat">
-          <Zap size={15} className="is-cyan" />
+          <Compass size={15} style={{ color: levelProgress.current.accentColor }} />
           <span>
-            能量 <b className="tabular-nums">+{snapshot.earnedEnergy}</b>
+            蓝洞 <b className="tabular-nums">Lv.{levelProgress.current.level}</b>
           </span>
         </div>
-        <div className="challenge-stat" title="班级历史累计安静星级">
-          <Star size={15} className="is-star" fill="currentColor" />
+        <div className="challenge-stat" title="累计水族馆鱼群积分">
+          <Sparkles size={15} className="is-star" />
           <span>
-            班级 <b className="tabular-nums">{honor.totalStars} ★</b>
+            积分 <b className="tabular-nums">{levelProgress.totalPoints}</b>
           </span>
         </div>
       </div>

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Minimize2, Sparkles, X } from 'lucide-react';
 import {
   AudioInputDevice,
@@ -6,7 +6,6 @@ import {
   AudioSourceMode,
 } from './audio/AudioMonitor';
 import { SoundNotifier } from './audio/SoundNotifier';
-import { AcousticLabModal } from './components/AcousticLabModal';
 import { AquariumCatalogModal } from './components/AquariumCatalogModal';
 import { CalibrationModal } from './components/CalibrationModal';
 import { CelebrationModal } from './components/CelebrationModal';
@@ -16,13 +15,7 @@ import { GraceShield } from './components/GraceShield';
 import { LiveWaveStrip } from './components/LiveWaveStrip';
 import { SessionReportModal } from './components/SessionReportModal';
 import { SettingsDrawer } from './components/SettingsDrawer';
-import { AcousticParticlesTheme } from './components/themes/AcousticParticlesTheme';
-import { FocusReactorTheme } from './components/themes/FocusReactorTheme';
-import { HoloAcousticTheme } from './components/themes/HoloAcousticTheme';
-import { ProMeterTheme } from './components/themes/ProMeterTheme';
-import { ThemeVisualProps } from './components/themes/themeProps';
 import { ZenAquariumTheme } from './components/themes/ZenAquariumTheme';
-import { ZenForestTheme } from './components/themes/ZenForestTheme';
 import {
   AcousticClassification,
   AcousticTelemetry,
@@ -30,8 +23,10 @@ import {
   createIdleTelemetry,
 } from './core/acoustics';
 import {
-  DEFAULT_UNLOCKED_FISH_IDS,
-  findNewlyUnlocked,
+  FISH_RARITY_META,
+  FishSpecies,
+  getAquariumLevelProgress,
+  getLevelConfig,
 } from './core/aquarium';
 import { getNativeBridge } from './core/nativeBridge';
 import { QuietEngine } from './core/QuietEngine';
@@ -39,8 +34,11 @@ import {
   appendSessionToHonor,
   loadHonorProfile,
   loadSettings,
+  recordFishArrivalToHonor,
+  resetAquariumProgressInHonor,
   saveHonorProfile,
   saveSettings,
+  updateTankFishIdsInHonor,
 } from './core/storage';
 import {
   ClassHonorProfile,
@@ -48,34 +46,13 @@ import {
   QuietSettings,
   SessionSummary,
   SoundAlertMode,
-  THEME_LIST,
-  ThemeId,
 } from './core/types';
-
-function renderActiveTheme(
-  theme: ThemeId,
-  props: ThemeVisualProps,
-): React.ReactNode {
-  switch (theme) {
-    case 'zen-aquarium':
-      return <ZenAquariumTheme {...props} />;
-    case 'zen-forest':
-      return <ZenForestTheme {...props} />;
-    case 'acoustic-particles':
-      return <AcousticParticlesTheme {...props} />;
-    case 'pro-meter':
-      return <ProMeterTheme {...props} />;
-    case 'holo-lab':
-      return <HoloAcousticTheme {...props} />;
-    case 'focus-reactor':
-    default:
-      return <FocusReactorTheme {...props} />;
-  }
-}
 
 export function App(): React.ReactElement {
   const [settings, setSettings] = useState<QuietSettings>(() => loadSettings());
   const [honor, setHonor] = useState<ClassHonorProfile>(() => loadHonorProfile());
+  const [sessionAquariumPoints, setSessionAquariumPoints] = useState(0);
+  const [resetToken, setResetToken] = useState(0);
 
   const [engine] = useState(() => new QuietEngine(settings));
   const [audioMonitor] = useState(() => new AudioMonitor());
@@ -89,10 +66,14 @@ export function App(): React.ReactElement {
   const honorRef = useRef(honor);
   honorRef.current = honor;
 
+  const levelProgress = useMemo(
+    () => getAquariumLevelProgress(honor.aquariumPoints),
+    [honor.aquariumPoints],
+  );
+
   const [snapshot, setSnapshot] = useState<EngineSnapshot>(() =>
     engineRef.current.getSnapshot(),
   );
-  const lastQuietSecondsRef = useRef(0);
   const [bands, setBands] = useState<number[]>(() => Array(20).fill(0.08));
   const [liveTrace, setLiveTrace] = useState<number[]>([]);
   const [liveRawDb, setLiveRawDb] = useState<number>(36);
@@ -118,12 +99,12 @@ export function App(): React.ReactElement {
   const [celebrationSummary, setCelebrationSummary] = useState<SessionSummary | null>(null);
 
   const [calibrationOpen, setCalibrationOpen] = useState(false);
-  const [labOpen, setLabOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [reportSummary, setReportSummary] = useState<SessionSummary | null>(null);
   const [archivedSessionId, setArchivedSessionId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
+  const [catalogTab, setCatalogTab] = useState<'marinca' | 'levels'>('marinca');
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const showToast = useCallback((msg: string) => {
@@ -136,13 +117,72 @@ export function App(): React.ReactElement {
     saveHonorProfile(next);
   }, []);
 
+  const handleOpenCatalog = useCallback((tab: 'marinca' | 'levels' = 'marinca') => {
+    setCatalogTab(tab);
+    setCatalogOpen(true);
+  }, []);
+
+  const handleFishArrived = useCallback(
+    (species: FishSpecies, nextTankFishIds: string[]) => {
+      const outcome = recordFishArrivalToHonor(
+        honorRef.current,
+        species,
+        nextTankFishIds,
+      );
+      honorRef.current = outcome.updated;
+      setHonor(outcome.updated);
+      setSessionAquariumPoints((prev) => prev + species.points);
+
+      const rarityLabel = FISH_RARITY_META[species.rarity].label;
+      if (outcome.leveledUp) {
+        const lvlCfg = getLevelConfig(outcome.newLevel);
+        showToast(
+          `蓝洞水族馆自动升级！Lv.${lvlCfg.level} ${lvlCfg.name}（${lvlCfg.depthLabel}）— 稀有鱼概率大幅提升！`,
+        );
+      } else if (outcome.isNewSpecies) {
+        showToast(
+          `蓝洞图鉴新发现 [${rarityLabel}]「${species.name}」(+${species.points} 积分)！`,
+        );
+      } else if (species.rarity === '史诗' || species.rarity === '传说') {
+        showToast(
+          `${rarityLabel}来访！「${species.name}」加入蓝洞 (+${species.points} 积分)！`,
+        );
+      }
+    },
+    [showToast],
+  );
+
+  const handleTankResidentsChange = useCallback((nextTankFishIds: string[]) => {
+    const updated = updateTankFishIdsInHonor(honorRef.current, nextTankFishIds);
+    honorRef.current = updated;
+    setHonor(updated);
+  }, []);
+
+  const handleResetAquarium = useCallback(() => {
+    if (
+      !window.confirm(
+        '确定要重置蓝洞水族馆吗？当前等级、累计鱼群积分与海洋图鉴将恢复至 Lv.1 初始状态。',
+      )
+    ) {
+      return;
+    }
+    const resetHonor = resetAquariumProgressInHonor(honorRef.current);
+    honorRef.current = resetHonor;
+    setHonor(resetHonor);
+    setSessionAquariumPoints(0);
+    setResetToken((t) => t + 1);
+    setCatalogOpen(false);
+    setSettingsOpen(false);
+    showToast('已重置蓝洞水族馆至 Lv.1 浅海珊瑚带');
+  }, [showToast]);
+
   useEffect(() => {
     if (!toastText) return;
-    const t = window.setTimeout(() => setToastText(null), 3800);
+    const t = window.setTimeout(() => setToastText(null), 4200);
     return () => window.clearTimeout(t);
   }, [toastText]);
 
-  // Sync theme display mode & settings persistence
+  // Sync display mode & settings persistence
   useEffect(() => {
     document.documentElement.setAttribute('data-mode', settings.displayMode);
     saveSettings(settings);
@@ -191,7 +231,7 @@ export function App(): React.ReactElement {
             }
           } else if (!cancelled && status === 'denied') {
             setErrorBanner(
-              '系统麦克风权限未开启：请在 macOS「系统设置 → 隐私与安全性 → 麦克风」中勾选「静守」后重试。',
+              '系统麦克风权限未开启：请在 macOS「系统设置 → 隐私与安全性 → 麦克风」中勾选「蓝洞水族馆」后重试。',
             );
           }
         } catch (err) {
@@ -231,7 +271,7 @@ export function App(): React.ReactElement {
   }, []);
 
   const updateSettings = useCallback((patch: Partial<QuietSettings>) => {
-    setSettings((prev) => ({ ...prev, ...patch }));
+    setSettings((prev) => ({ ...prev, ...patch, theme: 'zen-aquarium' }));
   }, []);
 
   const ensureAudioReady = useCallback(
@@ -291,16 +331,17 @@ export function App(): React.ReactElement {
     const hasData = snap.totalSeconds >= 30 || snap.breachCount > 0;
     if (
       hasData &&
-      !window.confirm('将清空本节计时与声浪记录，开始新的课堂。已归档的数据不会丢失，确定继续吗？')
+      !window.confirm('将清空本轮专注计时与声浪记录。水族馆等级、积分与鱼群会完整保留，确定继续吗？')
     ) {
       return;
     }
     engineRef.current.reset(settings);
+    setSessionAquariumPoints(0);
     setArchivedSessionId(null);
     setCelebrationSummary(null);
     setSettingsOpen(false);
     setSnapshot(engineRef.current.getSnapshot());
-    showToast('已开启新课堂，点击「开始守护」继续');
+    showToast('已开启新一轮蓝洞专注，点击「开始下潜」继续');
   }, [settings, showToast]);
 
   const handleStartChallenge = useCallback(
@@ -312,6 +353,7 @@ export function App(): React.ReactElement {
 
       if (shouldStartFreshSession) {
         engine.reset(settings);
+        setSessionAquariumPoints(0);
         setArchivedSessionId(null);
         setCelebrationSummary(null);
       }
@@ -326,9 +368,9 @@ export function App(): React.ReactElement {
       setSnapshot(engine.getSnapshot());
 
       if (seconds > 0) {
-        showToast(`新一轮 ${Math.round(seconds / 60)} 分钟安静挑战已就绪`);
+        showToast(`新一轮 ${Math.round(seconds / 60)} 分钟蓝洞专注目标已就绪`);
       } else {
-        showToast('已切换为自由正计时守护');
+        showToast('已切换为自由正计时潜行模式');
       }
     },
     [settings, showToast, updateSettings],
@@ -340,17 +382,18 @@ export function App(): React.ReactElement {
     engine.reset(settings);
     engine.beginChallenge(duration);
     engine.start();
+    setSessionAquariumPoints(0);
     setArchivedSessionId(null);
     setCelebrationSummary(null);
     setSnapshot(engine.getSnapshot());
-    showToast('新一轮安静挑战开始，计时已归零');
+    showToast('新一轮蓝洞下潜开始，计时已归零');
   }, [settings, showToast]);
 
   const handleSwitchAudioMode = useCallback(
     async (mode: AudioSourceMode) => {
       if (mode === 'demo') {
         await ensureAudioReady('demo');
-        showToast('已切换至无麦克风演示模式，可拖动底部滑块测试声浪');
+        showToast('已切换至无麦克风演示模式，可拖动底部滑块测试声压与吓鱼效果');
       } else {
         const ok = await ensureAudioReady('mic');
         if (ok) showToast('已连接实时麦克风监测');
@@ -406,7 +449,7 @@ export function App(): React.ReactElement {
       commitHonor(updated);
       setArchivedSessionId(latest.id);
       setReportSummary((prev) => (prev?.id === latest.id ? latest : prev));
-      showToast('本节安静记录已归档至班级荣誉榜');
+      showToast('本轮专注记录已归档');
     },
     [commitHonor, showToast],
   );
@@ -421,7 +464,6 @@ export function App(): React.ReactElement {
         setIsFullscreen(false);
       }
     } catch {
-      // Fallback immersive mode if browser denies Fullscreen API
       setIsFullscreen((v) => !v);
     }
   }, []);
@@ -490,34 +532,6 @@ export function App(): React.ReactElement {
         );
       }
 
-      // Check aquarium milestones by threshold crossing. This only awards a
-      // species once per session, even if the teacher resets the tank midway.
-      const currentQuiet = outcome.snapshot.quietSeconds;
-      if (currentQuiet < lastQuietSecondsRef.current) {
-        lastQuietSecondsRef.current = 0;
-      }
-      const newlyUnlocked = findNewlyUnlocked(
-        lastQuietSecondsRef.current,
-        currentQuiet,
-        honorRef.current.unlockedFishIds,
-      );
-      lastQuietSecondsRef.current = currentQuiet;
-
-      if (newlyUnlocked.length > 0) {
-        const names = newlyUnlocked.map((s) => s.name).join('、');
-        const nextHonor: ClassHonorProfile = {
-          ...honorRef.current,
-          unlockedFishIds: [
-            ...new Set([
-              ...honorRef.current.unlockedFishIds,
-              ...newlyUnlocked.map((s) => s.id),
-            ]),
-          ],
-        };
-        commitHonor(nextHonor);
-        showToast(`静谧水族箱新伙伴入驻：${names}！`);
-      }
-
       // Challenge completed: celebrate silently and archive this session once.
       if (outcome.justCompletedChallenge) {
         const summary = engineRef.current.buildSummary();
@@ -531,8 +545,7 @@ export function App(): React.ReactElement {
         setArchivedSessionId(summary.id);
       }
 
-      // Periodically checkpoint the live session so a long free-running class
-      // is never lost if the teacher closes the browser without pressing save.
+      // Periodically checkpoint the live session
       const totalSec = outcome.snapshot.totalSeconds;
       if (totalSec < lastAutoSaveSec) {
         lastAutoSaveSec = 0;
@@ -551,7 +564,7 @@ export function App(): React.ReactElement {
     }, 100);
 
     return () => window.clearInterval(interval);
-  }, [commitHonor, showToast]);
+  }, [commitHonor]);
 
   // Global keyboard shortcuts
   useEffect(() => {
@@ -567,8 +580,7 @@ export function App(): React.ReactElement {
         return;
       }
       if (e.key === 'Escape') {
-        if (labOpen) setLabOpen(false);
-        else if (calibrationOpen) setCalibrationOpen(false);
+        if (calibrationOpen) setCalibrationOpen(false);
         else if (reportOpen) setReportOpen(false);
         else if (settingsOpen) setSettingsOpen(false);
         else if (catalogOpen) setCatalogOpen(false);
@@ -577,7 +589,6 @@ export function App(): React.ReactElement {
         return;
       }
       if (
-        labOpen ||
         calibrationOpen ||
         reportOpen ||
         settingsOpen ||
@@ -591,19 +602,16 @@ export function App(): React.ReactElement {
         if (tag === 'BUTTON') return;
         e.preventDefault();
         void handleToggleRun();
+      } else if (e.key === 'b' || e.key === 'B') {
+        handleOpenCatalog('marinca');
       } else if (e.key === 'm' || e.key === 'M') {
         handleToggleMute();
-      } else if (e.key === 'l' || e.key === 'L') {
-        setLabOpen(true);
       } else if (e.key === 'c' || e.key === 'C') {
         void handleOpenCalibration();
       } else if (e.key === 'r' || e.key === 'R') {
         handleOpenReport();
       } else if (e.key === 'f' || e.key === 'F') {
         void handleToggleFullscreen();
-      } else if (['1', '2', '3', '4', '5', '6'].includes(e.key)) {
-        const theme = THEME_LIST[Number(e.key) - 1];
-        if (theme) updateSettings({ theme: theme.id });
       }
     };
 
@@ -611,32 +619,18 @@ export function App(): React.ReactElement {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     handleToggleRun,
+    handleOpenCatalog,
     handleToggleMute,
     handleOpenCalibration,
     handleOpenReport,
     handleToggleFullscreen,
-    updateSettings,
     isFullscreen,
-    labOpen,
     calibrationOpen,
     reportOpen,
     settingsOpen,
     catalogOpen,
     celebrationSummary,
   ]);
-
-  const themeProps: ThemeVisualProps = {
-    snapshot,
-    settings,
-    bands,
-    unlockedFishIds: honor.unlockedFishIds,
-    audioLive: micActive || audioMode === 'demo',
-    liveRawDb,
-    telemetry,
-    classification,
-    onOpenAquariumCatalog: () => setCatalogOpen(true),
-    onOpenAcousticLab: () => setLabOpen(true),
-  };
 
   return (
     <div className={`app-shell status-${snapshot.status}`}>
@@ -646,11 +640,11 @@ export function App(): React.ReactElement {
           audioMode={audioMode}
           micActive={micActive}
           settings={settings}
+          levelProgress={levelProgress}
           onToggleRun={() => void handleToggleRun()}
-          onSelectTheme={(theme) => updateSettings({ theme })}
           onToggleMute={handleToggleMute}
           onOpenCalibration={() => void handleOpenCalibration()}
-          onOpenAcousticLab={() => setLabOpen(true)}
+          onOpenCatalog={handleOpenCatalog}
           onOpenReport={handleOpenReport}
           onOpenSettings={() => setSettingsOpen(true)}
           onToggleDisplayMode={() =>
@@ -661,7 +655,7 @@ export function App(): React.ReactElement {
           onToggleFullscreen={() => void handleToggleFullscreen()}
           onRequestMic={() => {
             void ensureAudioReady('mic').then((ok) => {
-              if (ok) showToast('麦克风已连接，可以开始守护');
+              if (ok) showToast('麦克风已连接，可以开始蓝洞专注');
             });
           }}
         />
@@ -729,10 +723,26 @@ export function App(): React.ReactElement {
         </div>
       )}
 
-      {/* Center Stage */}
+      {/* Center Aquarium Stage */}
       <main className="main-stage">
         <div className="stage-content">
-          {renderActiveTheme(settings.theme, themeProps)}
+          <ZenAquariumTheme
+            snapshot={snapshot}
+            settings={settings}
+            honor={honor}
+            levelProgress={levelProgress}
+            sessionAquariumPoints={sessionAquariumPoints}
+            resetToken={resetToken}
+            bands={bands}
+            audioLive={micActive || audioMode === 'demo'}
+            liveRawDb={liveRawDb}
+            telemetry={telemetry}
+            classification={classification}
+            onUpdateSettings={updateSettings}
+            onFishArrived={handleFishArrived}
+            onTankResidentsChange={handleTankResidentsChange}
+            onOpenAquariumCatalog={handleOpenCatalog}
+          />
         </div>
 
         {snapshot.running && snapshot.status === 'grace-buffer' && (
@@ -758,7 +768,6 @@ export function App(): React.ReactElement {
             updateSettings({ showLiveWave: !settings.showLiveWave })
           }
           onOpenCalibration={() => void handleOpenCalibration()}
-          onOpenAcousticLab={() => setLabOpen(true)}
         />
       )}
 
@@ -766,7 +775,7 @@ export function App(): React.ReactElement {
         <ChallengePanel
           snapshot={snapshot}
           settings={settings}
-          honor={honor}
+          levelProgress={levelProgress}
           audioMode={audioMode}
           demoDb={demoDb}
           onStartChallenge={handleStartChallenge}
@@ -781,17 +790,6 @@ export function App(): React.ReactElement {
       )}
 
       {/* Modals & Drawers */}
-      <AcousticLabModal
-        open={labOpen}
-        liveRawDb={micActive || audioMode === 'demo' ? liveRawDb : snapshot.currentDb}
-        smoothedDb={snapshot.currentDb}
-        bands={bands}
-        telemetry={telemetry}
-        classification={classification}
-        settings={settings}
-        onClose={() => setLabOpen(false)}
-      />
-
       <CalibrationModal
         open={calibrationOpen}
         audioMonitor={audioMonitorRef.current}
@@ -817,22 +815,12 @@ export function App(): React.ReactElement {
 
       <AquariumCatalogModal
         open={catalogOpen}
+        initialTab={catalogTab}
         unlockedFishIds={honor.unlockedFishIds}
-        onResetTank={() => {
-          if (
-            !window.confirm(
-              '确定要重置班级水族箱图鉴吗？已解锁的稀有鱼类将被清空，但安静的课堂回忆不会丢失。',
-            )
-          ) {
-            return;
-          }
-          const resetHonor: ClassHonorProfile = {
-            ...honorRef.current,
-            unlockedFishIds: [...DEFAULT_UNLOCKED_FISH_IDS],
-          };
-          commitHonor(resetHonor);
-          showToast('已重置班级水族箱图鉴');
-        }}
+        fishCatchCounts={honor.fishCatchCounts}
+        tankFishIds={honor.tankFishIds}
+        levelProgress={levelProgress}
+        onResetTank={handleResetAquarium}
         onClose={() => setCatalogOpen(false)}
       />
 
@@ -849,6 +837,7 @@ export function App(): React.ReactElement {
           soundNotifierRef.current.playAlert(mode, settings.alertVolume)
         }
         onResetSession={handleResetSession}
+        onResetAquarium={handleResetAquarium}
         onClose={() => setSettingsOpen(false)}
       />
 

@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 MACOS_DIR="$ROOT_DIR/macos"
 RELEASE_DIR="$ROOT_DIR/release"
-APP_NAME="静守.app"
+APP_NAME="蓝洞水族馆.app"
 APP_BUNDLE="$RELEASE_DIR/$APP_NAME"
 CONTENTS_DIR="$APP_BUNDLE/Contents"
 MACOS_BIN_DIR="$CONTENTS_DIR/MacOS"

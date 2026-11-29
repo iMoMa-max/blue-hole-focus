@@ -885,7 +885,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             backing: .buffered,
             defer: false
         )
-        window.title = "静守 · QuietGuard"
+        window.title = "蓝洞水族馆 · Blue Hole Focus"
         window.backgroundColor = NSColor(red: 0.027, green: 0.043, blue: 0.078, alpha: 1)
         window.appearance = NSAppearance(named: .darkAqua)
         window.minSize = NSSize(width: 980, height: 640)

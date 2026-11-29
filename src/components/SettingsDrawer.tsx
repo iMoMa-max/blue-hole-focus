@@ -1,14 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { Bell, Keyboard, Mic, Palette, RotateCcw, Sliders, Volume2, X } from 'lucide-react';
+import { Bell, Fish, Keyboard, Mic, RotateCcw, Sliders, Volume2, X } from 'lucide-react';
 import { AudioInputDevice, AudioSourceMode } from '../audio/AudioMonitor';
+import {
+  AQUARIUM_MAX_NOISE_FLEE_COUNT,
+  AQUARIUM_MAX_SPAWN_INTERVAL_SEC,
+  AQUARIUM_MIN_NOISE_FLEE_COUNT,
+  AQUARIUM_MIN_SPAWN_INTERVAL_SEC,
+  clampNoiseFleeCount,
+  clampSpawnIntervalSec,
+} from '../core/aquarium';
 import { getNativeBridge, NativeAudioDebugInfo } from '../core/nativeBridge';
 import { clampNumber } from '../core/QuietEngine';
-import {
-  QuietSettings,
-  SoundAlertMode,
-  THEME_LIST,
-  ThemeId,
-} from '../core/types';
+import { AquariumSensitivity, QuietSettings, SoundAlertMode } from '../core/types';
 
 interface SettingsDrawerProps {
   open: boolean;
@@ -21,25 +24,33 @@ interface SettingsDrawerProps {
   onUpdateSettings: (patch: Partial<QuietSettings>) => void;
   onPreviewSound: (mode: SoundAlertMode) => void;
   onResetSession: () => void;
+  onResetAquarium: () => void;
   onClose: () => void;
 }
 
 const SOUND_MODES: { id: SoundAlertMode; label: string; desc: string }[] = [
-  { id: 'mute', label: '纯视觉静音', desc: '仅用屏幕变色与鱼群/能量动画提醒（推荐）' },
+  { id: 'mute', label: '纯视觉静音', desc: '仅用鱼群受惊游走与声波涟漪提醒（推荐）' },
   { id: 'chime', label: '清脆风铃', desc: '轻柔双音阶提示，温和不刺耳' },
   { id: 'woodfish', label: '木鱼轻叩', desc: '一记温润的木质轻响，安静而不惊扰' },
   { id: 'shush', label: '轻声“嘘”声', desc: '模拟自然“Shhh~”轻声示意' },
   { id: 'voice', label: '中文语音提示', desc: '调用本地 TTS 轻声播报“请保持安静”' },
 ];
 
+const SPAWN_PRESETS = [10, 15, 30, 60, 120];
+const FLEE_PRESETS = [1, 2, 3, 5, 10];
+const SENSITIVITY_OPTIONS: { id: AquariumSensitivity; label: string }[] = [
+  { id: 'high', label: '高灵敏' },
+  { id: 'normal', label: '标准' },
+  { id: 'gentle', label: '柔和' },
+];
+
 const SHORTCUTS = [
   ['Space', '开始 / 暂停'],
-  ['L', '声学实验室'],
+  ['B', '图鉴 & 概率'],
   ['M', '静音 / 恢复'],
   ['C', '环境校准'],
-  ['R', '课堂报告'],
+  ['R', '专注报告'],
   ['F', '全屏沉浸'],
-  ['1–6', '切换主题'],
 ];
 
 export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
@@ -53,6 +64,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   onUpdateSettings,
   onPreviewSound,
   onResetSession,
+  onResetAquarium,
   onClose,
 }) => {
   const [nativeDebug, setNativeDebug] = useState<NativeAudioDebugInfo | null>(null);
@@ -77,24 +89,128 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Sliders size={18} style={{ color: '#38bdf8' }} />
-            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 700 }}>课堂参数设置</h2>
+            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 700 }}>蓝洞水族馆设置</h2>
           </div>
           <button type="button" className="btn icon-btn" onClick={onClose}>
             <X size={16} />
           </button>
         </div>
 
-        {/* Class Info */}
+        {/* Core Aquarium Rules: Configurable Spawn Interval & Noise Flee Count */}
+        <section className="glass-card" style={{ padding: '14px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 700 }}>
+            <Fish size={15} style={{ color: '#38bdf8' }} />
+            <span>水族馆养成与噪音规则</span>
+          </div>
+
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '4px' }}>
+              <span>安静加入 1 条新鱼所需时长</span>
+              <span className="tabular-nums" style={{ fontWeight: 700, color: '#67e8f9' }}>
+                {settings.aquariumSpawnIntervalSec} 秒
+              </span>
+            </div>
+            <input
+              type="range"
+              min={AQUARIUM_MIN_SPAWN_INTERVAL_SEC}
+              max={AQUARIUM_MAX_SPAWN_INTERVAL_SEC}
+              step={5}
+              value={settings.aquariumSpawnIntervalSec}
+              onChange={(e) =>
+                onUpdateSettings({
+                  aquariumSpawnIntervalSec: clampSpawnIntervalSec(Number(e.target.value)),
+                })
+              }
+            />
+            <div style={{ display: 'flex', gap: '6px', marginTop: '6px', flexWrap: 'wrap' }}>
+              {SPAWN_PRESETS.map((sec) => (
+                <button
+                  key={sec}
+                  type="button"
+                  className={`btn ${settings.aquariumSpawnIntervalSec === sec ? 'btn-active' : ''}`}
+                  style={{ padding: '4px 8px', fontSize: '11px' }}
+                  onClick={() => onUpdateSettings({ aquariumSpawnIntervalSec: sec })}
+                >
+                  {sec}秒
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '4px' }}>
+              <span>每次出现噪音吓走的鱼数量</span>
+              <span className="tabular-nums" style={{ fontWeight: 700, color: '#fda4af' }}>
+                {settings.aquariumNoiseFleeCount} 尾 / 次
+              </span>
+            </div>
+            <input
+              type="range"
+              min={AQUARIUM_MIN_NOISE_FLEE_COUNT}
+              max={AQUARIUM_MAX_NOISE_FLEE_COUNT}
+              step={1}
+              value={settings.aquariumNoiseFleeCount}
+              onChange={(e) =>
+                onUpdateSettings({
+                  aquariumNoiseFleeCount: clampNoiseFleeCount(Number(e.target.value)),
+                })
+              }
+            />
+            <div style={{ display: 'flex', gap: '6px', marginTop: '6px', flexWrap: 'wrap' }}>
+              {FLEE_PRESETS.map((cnt) => (
+                <button
+                  key={cnt}
+                  type="button"
+                  className={`btn ${settings.aquariumNoiseFleeCount === cnt ? 'btn-active' : ''}`}
+                  style={{ padding: '4px 9px', fontSize: '11px' }}
+                  onClick={() => onUpdateSettings({ aquariumNoiseFleeCount: cnt })}
+                >
+                  {cnt}尾
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <div style={{ fontSize: '12px', marginBottom: '6px', color: 'var(--text-secondary)' }}>
+              鱼群对噪音的敏感度
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
+              {SENSITIVITY_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className={`btn ${settings.aquariumSensitivity === opt.id ? 'btn-active' : ''}`}
+                  style={{ padding: '6px 8px', fontSize: '12px' }}
+                  onClick={() => onUpdateSettings({ aquariumSensitivity: opt.id })}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '13px', cursor: 'pointer' }}>
+            <span>显示底部实时声浪条</span>
+            <input
+              type="checkbox"
+              checked={settings.showLiveWave}
+              onChange={(e) => onUpdateSettings({ showLiveWave: e.target.checked })}
+            />
+          </label>
+        </section>
+
+        {/* Focus Space / Class Name */}
         <section className="glass-card" style={{ padding: '14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
           <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)' }}>
-            班级 / 课堂名称（会显示在战报与海报中）
+            专注空间 / 班级名称（显示在战报与海报中）
           </label>
           <input
             type="text"
             value={settings.className}
             maxLength={24}
             onChange={(e) => onUpdateSettings({ className: e.target.value })}
-            placeholder="例如：八(5)班 晚自习"
+            placeholder="例如：蓝洞晚自习 · 戴夫潜行组"
           />
         </section>
 
@@ -171,40 +287,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
           )}
         </section>
 
-        {/* Theme & Display */}
-        <section className="glass-card" style={{ padding: '14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 700 }}>
-            <Palette size={15} style={{ color: '#38bdf8' }} />
-            <span>视觉主题与投影显示</span>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            {THEME_LIST.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                className={`btn ${settings.theme === t.id ? 'btn-active' : ''}`}
-                onClick={() => onUpdateSettings({ theme: t.id as ThemeId })}
-                style={{ justifyContent: 'space-between', padding: '9px 12px' }}
-              >
-                <span>{t.shortcut}. {t.name}</span>
-                <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: 500 }}>
-                  {t.subtitle}
-                </span>
-              </button>
-            ))}
-          </div>
-
-          <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '13px', marginTop: '4px', cursor: 'pointer' }}>
-            <span>显示底部实时声浪曲线</span>
-            <input
-              type="checkbox"
-              checked={settings.showLiveWave}
-              onChange={(e) => onUpdateSettings({ showLiveWave: e.target.checked })}
-            />
-          </label>
-        </section>
-
         {/* Sound Notification */}
         <section className="glass-card" style={{ padding: '14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 700 }}>
@@ -276,11 +358,11 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
           </div>
         </section>
 
-        {/* Shortcuts & Session Reset */}
+        {/* Shortcuts & Resets */}
         <section className="glass-card" style={{ padding: '14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 700 }}>
             <Keyboard size={15} style={{ color: '#a78bfa' }} />
-            <span>投影快捷键</span>
+            <span>快捷键与重置</span>
           </div>
           <div className="shortcut-grid">
             {SHORTCUTS.map(([key, action]) => (
@@ -294,10 +376,19 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
             type="button"
             className="btn"
             onClick={onResetSession}
-            style={{ justifyContent: 'center', marginTop: '4px', color: 'var(--accent-danger, #f87171)' }}
+            style={{ justifyContent: 'center', marginTop: '4px' }}
           >
             <RotateCcw size={14} />
-            重新开始本节课堂
+            重新开始本轮专注计时
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={onResetAquarium}
+            style={{ justifyContent: 'center', color: 'var(--accent-danger, #f87171)' }}
+          >
+            <RotateCcw size={14} />
+            重置水族馆等级、积分与图鉴
           </button>
         </section>
       </aside>

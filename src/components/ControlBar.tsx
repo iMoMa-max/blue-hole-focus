@@ -1,39 +1,35 @@
 import React from 'react';
 import {
-  Activity,
-  AudioWaveform,
   BarChart3,
-  Cpu,
+  BookOpen,
+  Compass,
   Fish,
   FlaskConical,
-  Gauge,
   Maximize2,
   Mic,
   Moon,
   Pause,
   Play,
-  Radar,
   Settings,
   SlidersHorizontal,
   Sun,
-  Trees,
   Volume2,
   VolumeX,
-  Waves,
 } from 'lucide-react';
 import { AudioSourceMode } from '../audio/AudioMonitor';
-import { QuietSettings, THEME_LIST, ThemeId } from '../core/types';
+import { AquariumLevelProgress } from '../core/aquarium';
+import { QuietSettings } from '../core/types';
 
 interface ControlBarProps {
   running: boolean;
   audioMode: AudioSourceMode;
   micActive: boolean;
   settings: QuietSettings;
+  levelProgress: AquariumLevelProgress;
   onToggleRun: () => void;
-  onSelectTheme: (theme: ThemeId) => void;
   onToggleMute: () => void;
   onOpenCalibration: () => void;
-  onOpenAcousticLab: () => void;
+  onOpenCatalog: (tab?: 'marinca' | 'levels') => void;
   onOpenReport: () => void;
   onOpenSettings: () => void;
   onToggleDisplayMode: () => void;
@@ -41,33 +37,16 @@ interface ControlBarProps {
   onRequestMic: () => void;
 }
 
-function renderThemeIcon(id: ThemeId): React.ReactNode {
-  switch (id) {
-    case 'focus-reactor':
-      return <Cpu size={14} />;
-    case 'zen-aquarium':
-      return <Fish size={14} />;
-    case 'zen-forest':
-      return <Trees size={14} />;
-    case 'acoustic-particles':
-      return <Activity size={14} />;
-    case 'pro-meter':
-      return <Gauge size={14} />;
-    case 'holo-lab':
-      return <Radar size={14} />;
-  }
-}
-
 export const ControlBar: React.FC<ControlBarProps> = ({
   running,
   audioMode,
   micActive,
   settings,
+  levelProgress,
   onToggleRun,
-  onSelectTheme,
   onToggleMute,
   onOpenCalibration,
-  onOpenAcousticLab,
+  onOpenCatalog,
   onOpenReport,
   onOpenSettings,
   onToggleDisplayMode,
@@ -77,26 +56,27 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   const isMuted = settings.soundAlertMode === 'mute';
   const isDemo = audioMode === 'demo';
   const sourceLabel = isDemo ? '无麦演示' : micActive ? '麦克风实时' : '麦克风待授权';
+  const { current, next, totalPoints, progress, isMaxLevel } = levelProgress;
 
   return (
     <header className="top-hud glass-panel">
       <div className="brand-group">
-        <div className="brand-logo" title="静守 · QuietGuard">
-          <Waves size={20} />
+        <div className="brand-logo" title="蓝洞水族馆 · Blue Hole Focus">
+          <Fish size={20} />
         </div>
         <div className="brand-copy">
           <div className="brand-line">
-            <span className="brand-name">静守</span>
-            <span className="brand-en">QuietGuard</span>
+            <span className="brand-name">蓝洞水族馆</span>
+            <span className="brand-en">BLUE HOLE FOCUS</span>
           </div>
           <div className="brand-subline">
             <button
               type="button"
               className="class-chip"
               onClick={onOpenSettings}
-              title="修改班级名称与课堂参数"
+              title="修改专注名称与水族馆参数"
             >
-              {settings.className || '静守班级'}
+              {settings.className || '蓝洞专注班'}
             </button>
             <button
               type="button"
@@ -112,41 +92,61 @@ export const ControlBar: React.FC<ControlBarProps> = ({
         </div>
       </div>
 
-      <nav className="theme-tabs" aria-label="视觉主题切换">
-        {THEME_LIST.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            className={`theme-tab ${settings.theme === t.id ? 'active' : ''}`}
-            onClick={() => onSelectTheme(t.id)}
-            title={`${t.name} — ${t.subtitle}（快捷键 ${t.shortcut}）`}
+      {/* Center: Dave-the-Diver Blue Hole Level & EXP Dive Bar */}
+      <button
+        type="button"
+        className="hud-level-bar"
+        onClick={() => onOpenCatalog('levels')}
+        title="查看蓝洞水族馆等级与稀有鱼出现概率表 (B)"
+      >
+        <div className="hud-level-top">
+          <span
+            className="hud-level-badge"
+            style={{
+              color: current.accentColor,
+              borderColor: `${current.accentColor}55`,
+              background: `${current.accentColor}1a`,
+            }}
           >
-            {renderThemeIcon(t.id)}
-            <span>{t.name}</span>
-          </button>
-        ))}
-      </nav>
+            <Compass size={12} />
+            Lv.{current.level} {current.name}
+          </span>
+          <span className="hud-level-depth">{current.depthLabel}</span>
+          <span className="hud-level-pts tabular-nums">
+            {isMaxLevel ? `${totalPoints} 分 · MAX` : `${totalPoints} / ${next?.minPoints} 分`}
+          </span>
+        </div>
+        <div className="hud-level-track">
+          <div
+            className="hud-level-fill"
+            style={{
+              width: `${Math.round(progress * 100)}%`,
+              background: `linear-gradient(90deg, #38bdf8, ${current.accentColor})`,
+            }}
+          />
+        </div>
+      </button>
 
       <div className="hud-actions">
         <button
           type="button"
           className={`btn btn-primary start-btn ${running ? 'is-running' : ''}`}
           onClick={onToggleRun}
-          title="开始或暂停监测（Space）"
+          title="开始或暂停专注监测（Space）"
         >
           {running ? <Pause size={15} /> : <Play size={15} />}
-          <span>{running ? '暂停' : '开始守护'}</span>
+          <span>{running ? '暂停' : '开始下潜'}</span>
         </button>
 
         <span className="hud-divider" aria-hidden="true" />
 
         <button
           type="button"
-          className="btn icon-btn hud-icon-btn hud-lab-btn"
-          onClick={onOpenAcousticLab}
-          title="声学工程实验室：示波器 · 频谱瀑布 · 测试发生器（L）"
+          className="btn icon-btn hud-icon-btn"
+          onClick={() => onOpenCatalog('marinca')}
+          title="蓝洞海洋图鉴 & 等级概率表（B）"
         >
-          <AudioWaveform size={16} />
+          <BookOpen size={16} />
         </button>
 
         <button
@@ -162,7 +162,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
           type="button"
           className="btn icon-btn hud-icon-btn"
           onClick={onOpenReport}
-          title="课堂安静报告与导出（R）"
+          title="专注报告与导出（R）"
         >
           <BarChart3 size={16} />
         </button>
@@ -180,7 +180,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
           type="button"
           className="btn icon-btn hud-icon-btn"
           onClick={onToggleDisplayMode}
-          title={settings.displayMode === 'dark' ? '切换明亮教室模式' : '切换护眼投影模式'}
+          title={settings.displayMode === 'dark' ? '切换明亮水色模式' : '切换深海护眼模式'}
         >
           {settings.displayMode === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
         </button>
@@ -189,7 +189,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
           type="button"
           className="btn icon-btn hud-icon-btn"
           onClick={onOpenSettings}
-          title="课堂设置、音频源与快捷键"
+          title="水族馆规则、音频源与快捷键设置"
         >
           <Settings size={16} />
         </button>

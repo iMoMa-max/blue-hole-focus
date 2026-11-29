@@ -19,7 +19,6 @@ interface LiveWaveStripProps {
   visible: boolean;
   onToggleVisible: () => void;
   onOpenCalibration?: () => void;
-  onOpenAcousticLab?: () => void;
 }
 
 const LIVE_MAX_POINTS = 140;
@@ -36,7 +35,6 @@ export const LiveWaveStrip: React.FC<LiveWaveStripProps> = ({
   visible,
   onToggleVisible,
   onOpenCalibration,
-  onOpenAcousticLab,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [zoomMode, setZoomMode] = useState<'detail' | 'overview' | 'spectrum'>('detail');
@@ -276,7 +274,7 @@ export const LiveWaveStrip: React.FC<LiveWaveStripProps> = ({
         ctx.fillText(
           audioActive
             ? '正在采集实时声浪...'
-            : '授权麦克风或开始守护后，这里会实时描绘每一分贝的声浪变化',
+            : '授权麦克风或开始下潜后，这里会实时描绘每一分贝的声浪变化',
           padL + plotW / 2,
           padT + plotH * 0.56,
         );
@@ -338,23 +336,22 @@ export const LiveWaveStrip: React.FC<LiveWaveStripProps> = ({
         </div>
 
         {audioActive && classification && (
-          <button
-            type="button"
+          <span
             className="live-wave-ai-pill"
-            onClick={onOpenAcousticLab}
             style={{
               color: classification.color,
               borderColor: `${classification.color}44`,
               background: `${classification.color}14`,
+              cursor: 'default',
             }}
-            title="点击进入声学实验室查看完整频谱瀑布与示波器（快捷键 L）"
+            title="实时水下声学状态监测"
           >
             <AudioWaveform size={11} />
             <span>{classification.label}</span>
             {telemetry && telemetry.pitchHz > 0 && (
               <b className="tabular-nums">{frequencyToNote(telemetry.pitchHz)}</b>
             )}
-          </button>
+          </span>
         )}
 
         <button

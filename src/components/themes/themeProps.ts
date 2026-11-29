@@ -1,31 +1,37 @@
 import { AcousticClassification, AcousticTelemetry } from '../../core/acoustics';
-import { EngineSnapshot, QuietSettings, QuietStatus } from '../../core/types';
+import { AquariumLevelProgress, FishSpecies } from '../../core/aquarium';
+import { ClassHonorProfile, EngineSnapshot, QuietSettings, QuietStatus } from '../../core/types';
 
 export interface ThemeVisualProps {
   snapshot: EngineSnapshot;
   settings: QuietSettings;
+  honor: ClassHonorProfile;
+  levelProgress: AquariumLevelProgress;
+  sessionAquariumPoints: number;
+  resetToken: number;
   bands: number[];
-  unlockedFishIds: string[];
   audioLive?: boolean;
   liveRawDb?: number;
   telemetry?: AcousticTelemetry;
   classification?: AcousticClassification;
-  onOpenAquariumCatalog?: () => void;
-  onOpenAcousticLab?: () => void;
+  onUpdateSettings: (patch: Partial<QuietSettings>) => void;
+  onFishArrived: (species: FishSpecies, nextTankFishIds: string[]) => void;
+  onTankResidentsChange: (nextTankFishIds: string[]) => void;
+  onOpenAquariumCatalog: (initialTab?: 'marinca' | 'levels') => void;
 }
 
 export function getStatusLabel(status: QuietStatus, graceRemainingSeconds: number): string {
   switch (status) {
     case 'idle':
-      return '准备就绪 · 点击开始监测';
+      return '蓝洞待潜 · 点击开始专注';
     case 'quiet':
-      return '安静守护中 · 保持专注';
+      return '静谧下潜中 · 鱼群聚集';
     case 'warning':
-      return '声音偏大 · 注意收声';
+      return '水流波动 · 请轻声专注';
     case 'grace-buffer':
-      return `缓冲警戒中 (${graceRemainingSeconds.toFixed(1)}s)`;
+      return `声波逼近 (${graceRemainingSeconds.toFixed(1)}s)`;
     case 'breach':
-      return '音量超标 · 请立刻安静';
+      return '噪音惊扰 · 鱼群正在逃离';
   }
 }
 

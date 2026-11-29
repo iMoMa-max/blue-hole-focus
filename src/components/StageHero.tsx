@@ -1,5 +1,6 @@
 import React from 'react';
 import { ShieldAlert, ShieldCheck, Sparkles, Timer } from 'lucide-react';
+import { AquariumLevelProgress } from '../core/aquarium';
 import { formatDuration } from '../core/QuietEngine';
 import { EngineSnapshot, QuietSettings } from '../core/types';
 import { getStatusLabel } from './themes/themeProps';
@@ -7,19 +8,18 @@ import { getStatusLabel } from './themes/themeProps';
 interface StageHeroProps {
   snapshot: EngineSnapshot;
   settings: QuietSettings;
+  levelProgress: AquariumLevelProgress;
+  sessionAquariumPoints: number;
   audioLive?: boolean;
-  /** Force a deep-glass card (used on top of the aquarium). */
+  /** Force a deep-glass card on top of the ocean canvas. */
   onDark?: boolean;
 }
 
-/**
- * Large-format projection HUD shared by the immersive visual themes.
- * The continuous quiet streak is deliberately the biggest number on screen:
- * students should be able to read it from the back of the classroom.
- */
 export const StageHero: React.FC<StageHeroProps> = ({
   snapshot,
   settings,
+  levelProgress,
+  sessionAquariumPoints,
   audioLive = false,
   onDark = false,
 }) => {
@@ -27,9 +27,9 @@ export const StageHero: React.FC<StageHeroProps> = ({
   const notStarted = !snapshot.running && snapshot.totalSeconds <= 0;
   const statusTone = snapshot.running ? snapshot.status : 'idle';
   const label = paused
-    ? '已暂停 · 计时冻结'
+    ? '已暂停 · 水流静止'
     : notStarted
-      ? '准备就绪 · 等待开始'
+      ? `Lv.${levelProgress.current.level} ${levelProgress.current.name} · 准备下潜`
       : getStatusLabel(snapshot.status, snapshot.graceRemainingSeconds);
 
   const StatusIcon =
@@ -43,7 +43,7 @@ export const StageHero: React.FC<StageHeroProps> = ({
   const challenge =
     snapshot.challengeRemainingSeconds !== null
       ? {
-          label: snapshot.challengeCompleted ? '挑战' : '挑战剩余',
+          label: snapshot.challengeCompleted ? '专注目标' : '剩余时间',
           value: snapshot.challengeCompleted
             ? '已完成'
             : formatDuration(snapshot.challengeRemainingSeconds),
@@ -51,14 +51,14 @@ export const StageHero: React.FC<StageHeroProps> = ({
       : null;
 
   const hint = paused
-    ? '点击「开始守护」继续本节计时'
+    ? '点击「开始下潜」继续本轮蓝洞专注'
     : notStarted
-      ? '点击顶部「开始守护」，让安静被看见'
+      ? `每安静 ${settings.aquariumSpawnIntervalSec} 秒游来 1 条新鱼并加分，噪音会吓走 ${settings.aquariumNoiseFleeCount} 尾鱼`
       : snapshot.status === 'breach'
-        ? '全班一起深呼吸，轻声提醒彼此'
+        ? '嘘——水下声波惊动鱼群了，请立刻保持安静'
         : snapshot.status === 'grace-buffer'
-          ? '嘘——护盾正在倒计时，请收小声音'
-          : '保持平稳呼吸，让安静自然发生';
+          ? '声音偏大，收声留住蓝洞里的鱼群'
+          : `蓝洞静谧潜行中 · 等级越高越易邂逅稀有高分鱼`;
 
   return (
     <section
@@ -90,11 +90,18 @@ export const StageHero: React.FC<StageHeroProps> = ({
           </strong>
         </div>
         <div className="hero-metric">
-          <span>专注积分</span>
-          <strong className="tabular-nums">+{snapshot.earnedEnergy}</strong>
+          <span>水族馆积分</span>
+          <strong className="tabular-nums" style={{ color: levelProgress.current.accentColor }}>
+            {levelProgress.totalPoints}
+            {sessionAquariumPoints > 0 && (
+              <small style={{ fontSize: '0.62em', opacity: 0.85, marginLeft: '4px' }}>
+                (+{sessionAquariumPoints})
+              </small>
+            )}
+          </strong>
         </div>
         <div className="hero-metric">
-          <span>课堂安静率</span>
+          <span>专注安静率</span>
           <strong className="tabular-nums">{snapshot.quietRate.toFixed(1)}%</strong>
         </div>
         {challenge && (

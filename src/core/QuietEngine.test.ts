@@ -13,18 +13,29 @@ import {
   frequencyToNote,
 } from './acoustics';
 import {
+  AQUARIUM_LEVELS,
   AQUARIUM_SPAWN_INTERVAL_SEC,
+  clampNoiseFleeCount,
+  clampSpawnIntervalSec,
   computeAcousticScareTarget,
   computeFishGrowthScale,
   computeNoiseFleeIntervalSec,
   computeNoiseFleePlan,
   createInitialAquariumSpecies,
-  evaluateAquariumUnlocks,
+  FISH_RARITY_ORDER,
   FISH_SPECIES,
-  pickNextSpawnSpecies,
+  getAquariumLevelProgress,
+  getRarityProbabilitiesForLevel,
+  pickSpawnSpeciesForLevel,
 } from './aquarium';
 import { buildSessionCsv } from './exporter';
-import { appendSessionToHonor, createDefaultHonorProfile, loadSettings } from './storage';
+import {
+  appendSessionToHonor,
+  createDefaultHonorProfile,
+  loadSettings,
+  recordFishArrivalToHonor,
+  resetAquariumProgressInHonor,
+} from './storage';
 import { formatDuration, QuietEngine } from './QuietEngine';
 import { DEFAULT_SETTINGS, QuietSettings, SETTINGS_VERSION } from './types';
 
@@ -183,49 +194,125 @@ describe('QuietEngine', () => {
   });
 });
 
-describe('Aquarium unlocks & growth', () => {
-  it('unlocks new species as quiet seconds cross thresholds', () => {
-    const start = evaluateAquariumUnlocks(0, []);
-    expect(start.activeSpecies.map((s) => s.id)).toEqual(['neon-tetra', 'clownfish']);
-    expect(start.newlyUnlocked).toEqual([]);
-    expect(start.nextTarget?.species.id).toBe('golden-koi');
-    expect(start.nextTarget?.remainingSeconds).toBe(60);
-
-    const atThreeMin = evaluateAquariumUnlocks(185, start.allUnlockedIds);
-    expect(atThreeMin.newlyUnlocked.map((s) => s.id)).toEqual(['golden-koi', 'moon-jelly']);
-    expect(atThreeMin.allUnlockedIds).toContain('moon-jelly');
-    expect(atThreeMin.nextTarget?.species.id).toBe('angel-fish');
-
-    expect(computeFishGrowthScale(0)).toBeCloseTo(0.9);
-    expect(computeFishGrowthScale(1500)).toBeCloseTo(1.22);
-  });
-
-  it('shows collected species without re-announcing them and unlocks the blue whale last', () => {
-    const withKoi = evaluateAquariumUnlocks(10, ['golden-koi']);
-    expect(withKoi.activeSpecies.map((s) => s.id)).toContain('golden-koi');
-    expect(withKoi.newlyUnlocked).toEqual([]);
-    expect(withKoi.nextTarget?.species.id).toBe('moon-jelly');
-
-    const fullTank = evaluateAquariumUnlocks(1600, []);
-    expect(fullTank.allUnlockedIds).toContain('blue-whale');
-    expect(fullTank.allUnlockedIds).toHaveLength(new Set(fullTank.allUnlockedIds).size);
-    expect(fullTank.nextTarget).toBeNull();
-    expect(fullTank.newlyUnlocked.map((s) => s.id)).toContain('blue-whale');
-
-    // Resetting the tank removes rare fish even if the current session has quiet
-    // seconds; only the persistent collection is rendered.
-    const afterReset = evaluateAquariumUnlocks(
-      1600,
-      ['neon-tetra', 'clownfish'],
-    );
-    expect(afterReset.activeSpecies.map((s) => s.id)).toEqual(['neon-tetra', 'clownfish']);
-    expect(afterReset.newlyUnlocked.length).toBeGreaterThan(0);
-  });
-
-  it('includes 16 unique marine species and reacts immediately to live noise spikes & breaches', () => {
+describe('Aquarium level system, rarity odds & noise rules', () => {
+  it('assigns distinct, rarity-ordered points to all 16 species and auto-levels the aquarium', () => {
     expect(FISH_SPECIES.length).toBeGreaterThanOrEqual(16);
     expect(new Set(FISH_SPECIES.map((s) => s.id)).size).toBe(FISH_SPECIES.length);
+    expect(new Set(FISH_SPECIES.map((s) => s.points)).size).toBe(FISH_SPECIES.length);
 
+    // Verify strictly increasing points across rarity tiers
+    const maxOf = (rarity: (typeof FISH_RARITY_ORDER)[number]) =>
+      Math.max(...FISH_SPECIES.filter((s) => s.rarity === rarity).map((s) => s.points));
+    const minOf = (rarity: (typeof FISH_RARITY_ORDER)[number]) =>
+      Math.min(...FISH_SPECIES.filter((s) => s.rarity === rarity).map((s) => s.points));
+
+    expect(maxOf('基础')).toBeLessThan(minOf('精良'));
+    expect(maxOf('精良')).toBeLessThan(minOf('稀有'));
+    expect(maxOf('稀有')).toBeLessThan(minOf('史诗'));
+    expect(maxOf('史诗')).toBeLessThan(minOf('传说'));
+
+    // Automatic leveling across thresholds
+    const lv1 = getAquariumLevelProgress(0);
+    expect(lv1.current.level).toBe(1);
+    expect(lv1.next?.level).toBe(2);
+    expect(lv1.pointsRemaining).toBe(80);
+    expect(lv1.progress).toBe(0);
+
+    const lv2 = getAquariumLevelProgress(80);
+    expect(lv2.current.level).toBe(2);
+    expect(lv2.next?.level).toBe(3);
+
+    const lv6 = getAquariumLevelProgress(3000);
+    expect(lv6.current.level).toBe(6);
+    expect(lv6.isMaxLevel).toBe(true);
+    expect(lv6.progress).toBe(1);
+
+    expect(computeFishGrowthScale(0)).toBeCloseTo(0.92);
+    expect(computeFishGrowthScale(1500)).toBeCloseTo(1.2);
+  });
+
+  it('increases rare/epic/legendary probabilities monotonically with aquarium level', () => {
+    let prevRarePlus = -1;
+    let prevLegendary = -1;
+    let prevBasic = 101;
+
+    for (const lvl of AQUARIUM_LEVELS) {
+      const probs = getRarityProbabilitiesForLevel(lvl.level);
+      const sum = FISH_RARITY_ORDER.reduce((acc, r) => acc + probs[r], 0);
+      expect(sum).toBe(100);
+
+      const rarePlus = probs['稀有'] + probs['史诗'] + probs['传说'];
+      expect(rarePlus).toBeGreaterThan(prevRarePlus);
+      expect(probs['传说']).toBeGreaterThan(prevLegendary);
+      expect(probs['基础']).toBeLessThan(prevBasic);
+
+      prevRarePlus = rarePlus;
+      prevLegendary = probs['传说'];
+      prevBasic = probs['基础'];
+    }
+
+    // Deterministic seeded LCG roll check: Lv.6 yields much higher rare+ rate & avg points than Lv.1
+    const makeRng = (seed: number) => {
+      let s = seed;
+      return () => {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return s / 0x100000000;
+      };
+    };
+
+    const simulateLevel = (level: number) => {
+      const rng = makeRng(42 + level);
+      let totalPts = 0;
+      let rarePlusCount = 0;
+      const draws = 600;
+      for (let i = 0; i < draws; i += 1) {
+        const sp = pickSpawnSpeciesForLevel(level, ['neon-tetra'], rng);
+        totalPts += sp.points;
+        if (sp.rarity === '稀有' || sp.rarity === '史诗' || sp.rarity === '传说') {
+          rarePlusCount += 1;
+        }
+      }
+      return { avgPts: totalPts / draws, rareRate: rarePlusCount / draws };
+    };
+
+    const s1 = simulateLevel(1);
+    const s6 = simulateLevel(6);
+    expect(s6.rareRate).toBeGreaterThan(s1.rareRate * 5);
+    expect(s6.avgPts).toBeGreaterThan(s1.avgPts * 4);
+  });
+
+  it('records arriving fish points into honor, triggers auto level-up, and resets cleanly', () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, v);
+        },
+      },
+    });
+    try {
+      let honor = createDefaultHonorProfile();
+      const angel = FISH_SPECIES.find((s) => s.id === 'angel-fish')!; // +80 pts -> Lv.1 -> Lv.2!
+      const outcome = recordFishArrivalToHonor(honor, angel, ['neon-tetra', 'angel-fish']);
+      expect(outcome.leveledUp).toBe(true);
+      expect(outcome.previousLevel).toBe(1);
+      expect(outcome.newLevel).toBe(2);
+      expect(outcome.isNewSpecies).toBe(true);
+      expect(outcome.updated.aquariumPoints).toBe(angel.points);
+      expect(outcome.updated.fishCatchCounts['angel-fish']).toBe(1);
+      expect(outcome.updated.tankFishIds).toEqual(['neon-tetra', 'angel-fish']);
+
+      honor = resetAquariumProgressInHonor(outcome.updated);
+      expect(honor.aquariumPoints).toBe(0);
+      expect(honor.fishCatchCounts).toEqual({});
+      expect(honor.tankFishIds).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('reacts immediately to live noise spikes & breaches', () => {
     // Calm ambient -> zero scare
     expect(
       computeAcousticScareTarget({
@@ -260,19 +347,19 @@ describe('Aquarium unlocks & growth', () => {
     ).toBe(1);
   });
 
-  it('spawns same or different species every 30s and computes noise-driven fish departure intervals', () => {
+  it('clamps configurable spawn interval and noise flee count and seeds level-matched starters', () => {
     expect(AQUARIUM_SPAWN_INTERVAL_SEC).toBe(30);
-    const starters = createInitialAquariumSpecies();
-    expect(starters.length).toBeGreaterThanOrEqual(10);
+    expect(clampSpawnIntervalSec(2)).toBe(5);
+    expect(clampSpawnIntervalSec(45)).toBe(45);
+    expect(clampSpawnIntervalSec(999)).toBe(300);
 
-    const existing = ['neon-tetra', 'clownfish'];
-    // Low roll (< 0.45) picks a same-species schoolmate
-    const samePick = pickNextSpawnSpecies(existing, () => 0.1);
-    expect(existing).toContain(samePick.id);
+    expect(clampNoiseFleeCount(0)).toBe(1);
+    expect(clampNoiseFleeCount(4)).toBe(4);
+    expect(clampNoiseFleeCount(99)).toBe(10);
 
-    // High roll (>= 0.45) picks a different species not yet in tank
-    const diffPick = pickNextSpawnSpecies(existing, () => 0.7);
-    expect(existing).not.toContain(diffPick.id);
+    const startersLv1 = createInitialAquariumSpecies(1);
+    expect(startersLv1.length).toBeGreaterThanOrEqual(3);
+    expect(startersLv1.every((s) => s.rarity === '基础')).toBe(true);
 
     // Quiet -> null (no fish leaves)
     expect(
@@ -308,7 +395,7 @@ describe('Aquarium unlocks & growth', () => {
     ).toBe(1.35);
   });
 
-  it('computes responsive multi-tier flee plans with adaptive ambient rise and sensitivity offsets', () => {
+  it('honors user-configured noise flee count across sensitivity offsets and noise tiers', () => {
     // Quiet room (~37 dB vs 36 dB floor) -> no fish flee
     expect(
       computeNoiseFleePlan({
@@ -319,10 +406,11 @@ describe('Aquarium unlocks & growth', () => {
         dbAboveAmbient: 1,
         dbSpikeDelta: 0.4,
         status: 'idle',
+        configuredFleeCount: 3,
       }),
     ).toBeNull();
 
-    // Soft talking (+6 dB above quiet room) -> Tier 1 mild flee (1 fish)
+    // Soft talking (+6 dB above quiet room) -> Tier 1 mild flee honoring configured count = 3
     expect(
       computeNoiseFleePlan({
         liveDb: 42.5,
@@ -332,10 +420,11 @@ describe('Aquarium unlocks & growth', () => {
         dbAboveAmbient: 6,
         dbSpikeDelta: 1.5,
         status: 'idle',
+        configuredFleeCount: 3,
       }),
-    ).toEqual({ fleeCount: 1, cooldownSec: 1.05, severity: 'mild' });
+    ).toEqual({ fleeCount: 3, cooldownSec: 1.5, severity: 'mild' });
 
-    // Clear talking (>= warningDb) -> Tier 2 strong flee (2 fish)
+    // Clear talking (>= warningDb) -> Tier 2 strong flee honoring configured count = 2
     expect(
       computeNoiseFleePlan({
         liveDb: 47,
@@ -345,10 +434,11 @@ describe('Aquarium unlocks & growth', () => {
         dbAboveAmbient: 11,
         dbSpikeDelta: 2,
         status: 'warning',
+        configuredFleeCount: 2,
       }),
-    ).toEqual({ fleeCount: 2, cooldownSec: 0.75, severity: 'strong' });
+    ).toEqual({ fleeCount: 2, cooldownSec: 1.15, severity: 'strong' });
 
-    // Loud classroom noise (70 dB) -> Tier 3 burst scatter (5 fish at once!)
+    // Loud classroom noise (70 dB) -> Tier 3 burst scatter honoring configured count = 5
     expect(
       computeNoiseFleePlan({
         liveDb: 70,
@@ -358,8 +448,9 @@ describe('Aquarium unlocks & growth', () => {
         dbAboveAmbient: 33,
         dbSpikeDelta: 3,
         status: 'breach',
+        configuredFleeCount: 5,
       }),
-    ).toEqual({ fleeCount: 5, cooldownSec: 0.55, severity: 'burst' });
+    ).toEqual({ fleeCount: 5, cooldownSec: 0.8, severity: 'burst' });
 
     // Sudden sharp clap (+10 dB spike while idle) -> immediate Tier 3 burst
     const clapPlan = computeNoiseFleePlan({
@@ -370,9 +461,10 @@ describe('Aquarium unlocks & growth', () => {
       dbAboveAmbient: 9,
       dbSpikeDelta: 10,
       status: 'idle',
+      configuredFleeCount: 4,
     });
     expect(clapPlan?.severity).toBe('burst');
-    expect(clapPlan?.fleeCount).toBeGreaterThanOrEqual(3);
+    expect(clapPlan?.fleeCount).toBe(4);
 
     // Gentle sensitivity (+8 dB offset) ignores mild 43 dB chatter but still bursts on 70 dB
     expect(
@@ -385,6 +477,7 @@ describe('Aquarium unlocks & growth', () => {
         dbSpikeDelta: 1,
         status: 'idle',
         sensitivityOffsetDb: 8,
+        configuredFleeCount: 2,
       }),
     ).toBeNull();
     expect(
@@ -397,6 +490,7 @@ describe('Aquarium unlocks & growth', () => {
         dbSpikeDelta: 2,
         status: 'idle',
         sensitivityOffsetDb: 8,
+        configuredFleeCount: 2,
       })?.severity,
     ).toBe('burst');
   });
@@ -582,8 +676,10 @@ describe('Settings migration & native sample sensitivity', () => {
       const migrated = loadSettings();
       expect(migrated.settingsVersion).toBe(SETTINGS_VERSION);
       expect(migrated.micGainOffset).toBe(DEFAULT_SETTINGS.micGainOffset);
-      expect(migrated.theme).toBe('pro-meter');
+      expect(migrated.theme).toBe('zen-aquarium');
       expect(migrated.presetId).toBe('exam');
+      expect(migrated.aquariumSpawnIntervalSec).toBe(30);
+      expect(migrated.aquariumNoiseFleeCount).toBe(1);
 
       // Explicit v2 hot-mic calibration below 92 must be preserved
       store.set(
