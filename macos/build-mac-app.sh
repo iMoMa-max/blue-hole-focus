@@ -41,6 +41,7 @@ cp "$MACOS_DIR/Info.plist" "$CONTENTS_DIR/Info.plist"
 cp "$MACOS_DIR/.build/AppIcon.icns" "$RESOURCES_DIR/AppIcon.icns"
 cp -R "$ROOT_DIR/dist" "$RESOURCES_DIR/dist"
 
+xattr -cr "$APP_BUNDLE"
 codesign --force --deep --sign - "$APP_BUNDLE"
 codesign --verify --verbose=2 "$APP_BUNDLE"
 
