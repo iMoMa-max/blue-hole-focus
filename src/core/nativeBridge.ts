@@ -22,7 +22,9 @@ export interface NativeAudioDebugInfo {
 }
 
 export interface QuietGuardNativeBridge {
-  isNativeMacApp: boolean;
+  isNativeMacApp?: boolean;
+  isNativeApp?: boolean;
+  platform?: 'macos' | 'ios' | 'windows';
   getMicStatus: () => Promise<'authorized' | 'notDetermined' | 'denied'>;
   getAudioDebugInfo?: () => Promise<NativeAudioDebugInfo>;
   requestMicrophone: (deviceId?: string) => Promise<{
@@ -33,6 +35,7 @@ export interface QuietGuardNativeBridge {
   stopMicrophone: () => Promise<void>;
   listDevices: () => Promise<AudioInputDevice[]>;
   updateMenuBar?: (db: number, status: string, active: boolean) => Promise<void>;
+  openExternalUrl?: (url: string) => Promise<void>;
   exportFile: (filename: string, base64Data: string) => Promise<boolean>;
 }
 
@@ -45,5 +48,6 @@ declare global {
 
 export function getNativeBridge(): QuietGuardNativeBridge | null {
   if (typeof window === 'undefined') return null;
-  return window.__quietGuardNative?.isNativeMacApp ? window.__quietGuardNative : null;
+  const bridge = window.__quietGuardNative;
+  return bridge && (bridge.isNativeMacApp || bridge.isNativeApp) ? bridge : null;
 }

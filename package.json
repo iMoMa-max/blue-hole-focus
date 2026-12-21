@@ -2,12 +2,17 @@
   "name": "quiet-guard",
   "private": true,
   "version": "1.0.0",
-  "description": "静守 · 课堂安静守护系统 - 面向初高中课堂的实时分贝监测、电子养鱼激励与专注管理程序",
+  "description": "蓝洞水族馆 · Blue Hole Focus - 灵感源自《潜水员戴夫》的跨平台专注水族箱（macOS / Windows / iPadOS & iOS）",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "bake:sprites": "node scripts/bake-fish-sprites.mjs",
     "build:mac": "bash macos/build-mac-app.sh",
+    "build:win": "bash windows/build-win-package.sh",
+    "build:ios": "bash ios/build-ios-app.sh",
+    "build:html": "node scripts/build-standalone-html.mjs",
+    "build:all": "npm run build:mac && npm run build:win && npm run build:ios && npm run build:html",
     "preview": "vite preview --host 127.0.0.1 --port 4390",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -17,11 +22,13 @@
   "dependencies": {
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",
+    "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^4.4.1",
     "typescript": "^5.8.3",
     "vite": "^6.3.5",

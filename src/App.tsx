@@ -1,16 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Minimize2, Sparkles, X } from 'lucide-react';
-import {
-  AudioInputDevice,
-  AudioMonitor,
-  AudioSourceMode,
-} from './audio/AudioMonitor';
+import { AudioInputDevice, AudioMonitor } from './audio/AudioMonitor';
 import { SoundNotifier } from './audio/SoundNotifier';
 import { AquariumCatalogModal } from './components/AquariumCatalogModal';
 import { CalibrationModal } from './components/CalibrationModal';
 import { CelebrationModal } from './components/CelebrationModal';
-import { ChallengePanel } from './components/ChallengePanel';
+import { ConfirmModal } from './components/ConfirmModal';
 import { ControlBar } from './components/ControlBar';
+import { FishBioModal } from './components/FishBioModal';
 import { GraceShield } from './components/GraceShield';
 import { LiveWaveStrip } from './components/LiveWaveStrip';
 import { SessionReportModal } from './components/SessionReportModal';
@@ -23,24 +20,30 @@ import {
   createIdleTelemetry,
 } from './core/acoustics';
 import {
+  computePointsAfterFlee,
   FISH_RARITY_META,
   FishSpecies,
   getAquariumLevelProgress,
   getLevelConfig,
 } from './core/aquarium';
+import {
+  resolveRenderTier,
+  type ResolvedRenderTier,
+  setActiveRenderTier,
+} from './core/fish3d/perfProfile';
 import { getNativeBridge } from './core/nativeBridge';
 import { QuietEngine } from './core/QuietEngine';
 import {
   appendSessionToHonor,
   loadHonorProfile,
   loadSettings,
-  recordFishArrivalToHonor,
-  resetAquariumProgressInHonor,
+  recordFishCatalogToHonor,
+  resetFishCatalogInHonor,
   saveHonorProfile,
   saveSettings,
-  updateTankFishIdsInHonor,
 } from './core/storage';
 import {
+  AppWorkMode,
   ClassHonorProfile,
   EngineSnapshot,
   QuietSettings,
@@ -48,11 +51,22 @@ import {
   SoundAlertMode,
 } from './core/types';
 
+interface PendingConfirm {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  danger?: boolean;
+  onConfirm: () => void;
+}
+
 export function App(): React.ReactElement {
   const [settings, setSettings] = useState<QuietSettings>(() => loadSettings());
   const [honor, setHonor] = useState<ClassHonorProfile>(() => loadHonorProfile());
+  /** Per-round aquarium score: always starts at 0 each session and resets on new round. */
   const [sessionAquariumPoints, setSessionAquariumPoints] = useState(0);
+  const [tankFishIds, setTankFishIds] = useState<string[] | null>(null);
   const [resetToken, setResetToken] = useState(0);
+  const [scareToken, setScareToken] = useState(0);
 
   const [engine] = useState(() => new QuietEngine(settings));
   const [audioMonitor] = useState(() => new AudioMonitor());
@@ -60,15 +74,18 @@ export function App(): React.ReactElement {
   const engineRef = useRef<QuietEngine>(engine);
   const audioMonitorRef = useRef<AudioMonitor>(audioMonitor);
   const soundNotifierRef = useRef<SoundNotifier>(soundNotifier);
+  const lastFleeAlertAtMsRef = useRef<number>(-Infinity);
   const previousSoundModeRef = useRef<Exclude<SoundAlertMode, 'mute'>>('chime');
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const honorRef = useRef(honor);
   honorRef.current = honor;
+  const sessionPointsRef = useRef(sessionAquariumPoints);
+  sessionPointsRef.current = sessionAquariumPoints;
 
   const levelProgress = useMemo(
-    () => getAquariumLevelProgress(honor.aquariumPoints),
-    [honor.aquariumPoints],
+    () => getAquariumLevelProgress(sessionAquariumPoints),
+    [sessionAquariumPoints],
   );
 
   const [snapshot, setSnapshot] = useState<EngineSnapshot>(() =>
@@ -88,15 +105,15 @@ export function App(): React.ReactElement {
       telemetry: createIdleTelemetry(),
     }),
   );
-  const [audioMode, setAudioMode] = useState<AudioSourceMode>('mic');
+  const workMode: AppWorkMode = settings.workMode;
   const [micActive, setMicActive] = useState(false);
   const [devices, setDevices] = useState<AudioInputDevice[]>([]);
   const [selectedDeviceId, setSelectedDeviceId] = useState('');
-  const [demoDb, setDemoDb] = useState(36);
 
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [toastText, setToastText] = useState<string | null>(null);
   const [celebrationSummary, setCelebrationSummary] = useState<SessionSummary | null>(null);
+  const [confirmDialog, setConfirmDialog] = useState<PendingConfirm | null>(null);
 
   const [calibrationOpen, setCalibrationOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
@@ -105,11 +122,34 @@ export function App(): React.ReactElement {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [catalogTab, setCatalogTab] = useState<'marinca' | 'levels'>('marinca');
+  const [selectedFish, setSelectedFish] = useState<FishSpecies | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [autoDowngradedTier, setAutoDowngradedTier] = useState<ResolvedRenderTier | null>(null);
+
+  const resolvedRenderTier = useMemo(
+    () => resolveRenderTier(settings.graphicsQuality, autoDowngradedTier),
+    [settings.graphicsQuality, autoDowngradedTier],
+  );
+  setActiveRenderTier(resolvedRenderTier);
 
   const showToast = useCallback((msg: string) => {
     setToastText(msg);
   }, []);
+
+  const handleAutoDowngrade = useCallback(
+    (nextTier: ResolvedRenderTier) => {
+      if (settingsRef.current.graphicsQuality !== 'auto') return;
+      setAutoDowngradedTier((prev) => {
+        if (prev === nextTier || prev === 'lite-2d') return prev;
+        return nextTier;
+      });
+      const tierLabel = nextTier === 'lite-2d' ? '经典 2D' : '极速 3D';
+      showToast(
+        `检测到实时 3D 负载较高，已自动切换为「${tierLabel}」模式，可在右上角随时调整`,
+      );
+    },
+    [showToast],
+  );
 
   const commitHonor = useCallback((next: ClassHonorProfile) => {
     honorRef.current = next;
@@ -124,28 +164,33 @@ export function App(): React.ReactElement {
 
   const handleFishArrived = useCallback(
     (species: FishSpecies, nextTankFishIds: string[]) => {
-      const outcome = recordFishArrivalToHonor(
-        honorRef.current,
-        species,
-        nextTankFishIds,
-      );
-      honorRef.current = outcome.updated;
-      setHonor(outcome.updated);
-      setSessionAquariumPoints((prev) => prev + species.points);
+      // 1. Update per-round aquarium points & check automatic round level-up
+      const prevPoints = sessionPointsRef.current;
+      const prevLevel = getAquariumLevelProgress(prevPoints).current.level;
+      const nextPoints = prevPoints + species.points;
+      const nextLevel = getAquariumLevelProgress(nextPoints).current.level;
+      sessionPointsRef.current = nextPoints;
+      setSessionAquariumPoints(nextPoints);
+      setTankFishIds(nextTankFishIds);
+
+      // 2. Permanently record species discovery in Marinca encyclopedia
+      const { updated, isNewSpecies } = recordFishCatalogToHonor(honorRef.current, species);
+      honorRef.current = updated;
+      setHonor(updated);
 
       const rarityLabel = FISH_RARITY_META[species.rarity].label;
-      if (outcome.leveledUp) {
-        const lvlCfg = getLevelConfig(outcome.newLevel);
+      if (nextLevel > prevLevel) {
+        const lvlCfg = getLevelConfig(nextLevel);
         showToast(
-          `蓝洞水族馆自动升级！Lv.${lvlCfg.level} ${lvlCfg.name}（${lvlCfg.depthLabel}）— 稀有鱼概率大幅提升！`,
+          `本局水族馆自动升级！Lv.${lvlCfg.level} ${lvlCfg.name}（${lvlCfg.depthLabel}）— ${lvlCfg.tierBadge}`,
         );
-      } else if (outcome.isNewSpecies) {
+      } else if (isNewSpecies) {
         showToast(
-          `蓝洞图鉴新发现 [${rarityLabel}]「${species.name}」(+${species.points} 积分)！`,
+          `图鉴新收集 [${rarityLabel}]「${species.name}」(+${species.points} 分)！`,
         );
       } else if (species.rarity === '史诗' || species.rarity === '传说') {
         showToast(
-          `${rarityLabel}来访！「${species.name}」加入蓝洞 (+${species.points} 积分)！`,
+          `${rarityLabel}降临！「${species.name}」加入蓝洞 (+${species.points} 分)！`,
         );
       }
     },
@@ -153,28 +198,62 @@ export function App(): React.ReactElement {
   );
 
   const handleTankResidentsChange = useCallback((nextTankFishIds: string[]) => {
-    const updated = updateTankFishIdsInHonor(honorRef.current, nextTankFishIds);
-    honorRef.current = updated;
-    setHonor(updated);
+    setTankFishIds(nextTankFishIds);
   }, []);
 
-  const handleResetAquarium = useCallback(() => {
-    if (
-      !window.confirm(
-        '确定要重置蓝洞水族馆吗？当前等级、累计鱼群积分与海洋图鉴将恢复至 Lv.1 初始状态。',
-      )
-    ) {
-      return;
-    }
-    const resetHonor = resetAquariumProgressInHonor(honorRef.current);
+  const handleFishFled = useCallback(
+    (fledSpecies: FishSpecies[], nextTankFishIds: string[]) => {
+      const result = computePointsAfterFlee(sessionPointsRef.current, fledSpecies);
+      sessionPointsRef.current = result.nextPoints;
+      setSessionAquariumPoints(result.nextPoints);
+      setTankFishIds(nextTankFishIds);
+
+      // Immediately interrupt active continuous quiet streak when noise scares fish away
+      engineRef.current.interruptStreak();
+
+      // Play gentle reminder sound when fish are scared away (respecting cooldown)
+      const cfg = settingsRef.current;
+      if (cfg.workMode === 'quiet' && cfg.soundAlertMode !== 'mute') {
+        const nowMs = performance.now();
+        const cooldownMs = Math.max(1000, (cfg.alertCooldownSeconds || 3) * 1000);
+        if (nowMs - lastFleeAlertAtMsRef.current >= cooldownMs) {
+          lastFleeAlertAtMsRef.current = nowMs;
+          soundNotifierRef.current.playAlert(cfg.soundAlertMode, cfg.alertVolume);
+        }
+      }
+
+      if (result.leveledDown) {
+        const lvlCfg = getLevelConfig(result.newLevel);
+        showToast(
+          `鱼群受惊逃离 (-${result.actualLostPoints} 分)，本局水域回落至 Lv.${lvlCfg.level} ${lvlCfg.name}`,
+        );
+      } else if (result.actualLostPoints > 0) {
+        showToast(
+          `${fledSpecies.length} 尾鱼受惊逃离，本局积分 -${result.actualLostPoints} 分`,
+        );
+      }
+    },
+    [showToast],
+  );
+
+  const executeResetCatalog = useCallback(() => {
+    const resetHonor = resetFishCatalogInHonor(honorRef.current);
     honorRef.current = resetHonor;
     setHonor(resetHonor);
-    setSessionAquariumPoints(0);
-    setResetToken((t) => t + 1);
-    setCatalogOpen(false);
-    setSettingsOpen(false);
-    showToast('已重置蓝洞水族馆至 Lv.1 浅海珊瑚带');
+    setConfirmDialog(null);
+    showToast('已重置海洋图鉴收集（0/100）');
   }, [showToast]);
+
+  const handleRequestResetCatalog = useCallback(() => {
+    setConfirmDialog({
+      title: '重置海洋图鉴收集',
+      message:
+        '确定要清空所有已收集的海洋生物图鉴与来访次数记录吗？重置后图鉴将恢复为 0/100 未收集状态（本局专注计时与积分不受影响）。',
+      confirmLabel: '确认重置图鉴',
+      danger: true,
+      onConfirm: executeResetCatalog,
+    });
+  }, [executeResetCatalog]);
 
   useEffect(() => {
     if (!toastText) return;
@@ -182,7 +261,7 @@ export function App(): React.ReactElement {
     return () => window.clearTimeout(t);
   }, [toastText]);
 
-  // Sync display mode & settings persistence
+  // Sync display mode, performance tier & settings persistence
   useEffect(() => {
     document.documentElement.setAttribute('data-mode', settings.displayMode);
     saveSettings(settings);
@@ -193,6 +272,11 @@ export function App(): React.ReactElement {
     }
   }, [settings]);
 
+  useEffect(() => {
+    setActiveRenderTier(resolvedRenderTier);
+    document.documentElement.setAttribute('data-perf', resolvedRenderTier);
+  }, [resolvedRenderTier]);
+
   // Track browser fullscreen changes
   useEffect(() => {
     const onFsChange = () => {
@@ -200,6 +284,21 @@ export function App(): React.ReactElement {
     };
     document.addEventListener('fullscreenchange', onFsChange);
     return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  // Unlock Web Audio playback on the first user gesture (required by iOS Safari & Chrome)
+  useEffect(() => {
+    const unlockAudio = () => {
+      soundNotifierRef.current.unlock();
+    };
+    window.addEventListener('pointerdown', unlockAudio, { passive: true });
+    window.addEventListener('touchstart', unlockAudio, { passive: true });
+    window.addEventListener('keydown', unlockAudio, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('touchstart', unlockAudio);
+      window.removeEventListener('keydown', unlockAudio);
+    };
   }, []);
 
   // Bind native macOS audio stream listener and clean up microphone on unmount
@@ -212,34 +311,39 @@ export function App(): React.ReactElement {
     };
   }, []);
 
-  // Auto-connect microphone if browser or native Mac permission was already granted
+  // Auto-connect microphone on startup ONLY when in Quiet Mode (classroom noise monitoring)
   useEffect(() => {
+    if (settingsRef.current.workMode !== 'quiet') return;
     let cancelled = false;
     const tryAutoMic = async () => {
       const bridge = getNativeBridge();
       if (bridge) {
         try {
           const status = await bridge.getMicStatus();
+          if (settingsRef.current.workMode !== 'quiet') return;
           if (!cancelled && status !== 'denied') {
             await audioMonitorRef.current.startMicrophone();
-            if (!cancelled) {
+            if (!cancelled && settingsRef.current.workMode === 'quiet') {
               const list = await audioMonitorRef.current.listInputDevices();
               setDevices(list);
-              setAudioMode('mic');
               setMicActive(true);
               setErrorBanner(null);
+            } else if (settingsRef.current.workMode !== 'quiet') {
+              audioMonitorRef.current.stopMicrophone();
             }
           } else if (!cancelled && status === 'denied') {
             setErrorBanner(
-              '系统麦克风权限未开启：请在 macOS「系统设置 → 隐私与安全性 → 麦克风」中勾选「蓝洞水族馆」后重试。',
+              bridge.platform === 'ios'
+                ? '麦克风权限未开启：请在 iPad/iPhone「设置 → 隐私与安全性 → 麦克风」中允许「蓝洞水族馆」，或直接切换至「专注模式」。'
+                : '系统麦克风权限未开启：请在「系统设置 → 隐私与安全性 → 麦克风」中勾选「蓝洞水族馆」，或切换至「专注模式」。',
             );
           }
         } catch (err) {
-          if (!cancelled) {
+          if (!cancelled && settingsRef.current.workMode === 'quiet') {
             setErrorBanner(
               err instanceof Error
                 ? err.message
-                : '无法启动 Mac 原生麦克风，请检查系统隐私设置。',
+                : '无法启动麦克风监测，请检查系统隐私设置或切换至「专注模式」。',
             );
           }
         }
@@ -251,12 +355,11 @@ export function App(): React.ReactElement {
         const perm = await navigator.permissions.query({
           name: 'microphone' as PermissionName,
         });
-        if (!cancelled && perm.state === 'granted') {
+        if (!cancelled && perm.state === 'granted' && settingsRef.current.workMode === 'quiet') {
           await audioMonitorRef.current.startMicrophone();
-          if (!cancelled) {
+          if (!cancelled && settingsRef.current.workMode === 'quiet') {
             const list = await audioMonitorRef.current.listInputDevices();
             setDevices(list);
-            setAudioMode('mic');
             setMicActive(true);
           }
         }
@@ -271,26 +374,19 @@ export function App(): React.ReactElement {
   }, []);
 
   const updateSettings = useCallback((patch: Partial<QuietSettings>) => {
+    if (patch.graphicsQuality !== undefined) {
+      setAutoDowngradedTier(null);
+    }
     setSettings((prev) => ({ ...prev, ...patch, theme: 'zen-aquarium' }));
   }, []);
 
-  const ensureAudioReady = useCallback(
-    async (targetMode: AudioSourceMode, deviceId = selectedDeviceId): Promise<boolean> => {
+  const ensureMicReady = useCallback(
+    async (deviceId = selectedDeviceId): Promise<boolean> => {
       const monitor = audioMonitorRef.current;
-      if (targetMode === 'demo') {
-        monitor.stopMicrophone();
-        monitor.setMode('demo');
-        setAudioMode('demo');
-        setMicActive(false);
-        setErrorBanner(null);
-        return true;
-      }
-
       try {
         await monitor.startMicrophone(deviceId || undefined);
         const list = await monitor.listInputDevices();
         setDevices(list);
-        setAudioMode('mic');
         setMicActive(true);
         setErrorBanner(null);
         return true;
@@ -298,7 +394,7 @@ export function App(): React.ReactElement {
         const msg =
           err instanceof Error
             ? err.message
-            : '无法访问麦克风，请检查浏览器权限或切换为模拟演示模式。';
+            : '无法访问麦克风，请检查系统隐私权限或切换至「专注模式」。';
         setErrorBanner(msg);
         setMicActive(false);
         return false;
@@ -308,6 +404,7 @@ export function App(): React.ReactElement {
   );
 
   const handleToggleRun = useCallback(async () => {
+    soundNotifierRef.current.unlock();
     const engine = engineRef.current;
     if (engine.getSnapshot().running) {
       engine.pause();
@@ -315,34 +412,50 @@ export function App(): React.ReactElement {
       return;
     }
 
-    if (audioMode === 'mic' && !audioMonitorRef.current.isMicActive()) {
-      const ok = await ensureAudioReady('mic');
-      if (!ok) return;
+    if (settingsRef.current.workMode === 'quiet') {
+      if (!audioMonitorRef.current.isMicActive()) {
+        const ok = await ensureMicReady();
+        if (!ok) return;
+      }
+      audioMonitorRef.current.resume();
     }
-    audioMonitorRef.current.resume();
 
     engine.start();
     setCelebrationSummary(null);
     setSnapshot(engine.getSnapshot());
-  }, [audioMode, ensureAudioReady]);
+  }, [ensureMicReady]);
 
-  const handleResetSession = useCallback(() => {
-    const snap = engineRef.current.getSnapshot();
-    const hasData = snap.totalSeconds >= 30 || snap.breachCount > 0;
-    if (
-      hasData &&
-      !window.confirm('将清空本轮专注计时与声浪记录。水族馆等级、积分与鱼群会完整保留，确定继续吗？')
-    ) {
-      return;
-    }
-    engineRef.current.reset(settings);
+  const executeResetSession = useCallback(() => {
+    engineRef.current.reset(settingsRef.current);
+    sessionPointsRef.current = 0;
     setSessionAquariumPoints(0);
+    setTankFishIds(null);
+    setResetToken((t) => t + 1);
     setArchivedSessionId(null);
     setCelebrationSummary(null);
     setSettingsOpen(false);
+    setConfirmDialog(null);
     setSnapshot(engineRef.current.getSnapshot());
-    showToast('已开启新一轮蓝洞专注，点击「开始下潜」继续');
-  }, [settings, showToast]);
+    showToast('已重开本局：积分已归零并回到 Lv.1，已收集图鉴已保留');
+  }, [showToast]);
+
+  const handleRequestResetSession = useCallback(() => {
+    const snap = engineRef.current.getSnapshot();
+    const hasData =
+      snap.totalSeconds >= 10 || snap.breachCount > 0 || sessionPointsRef.current > 0;
+    if (!hasData) {
+      executeResetSession();
+      return;
+    }
+    setConfirmDialog({
+      title: '重新开始本局专注',
+      message:
+        '将清空本局专注计时、声浪记录与本局水族馆积分（鱼缸将恢复 Lv.1 初始状态），已收集的海洋图鉴会完整保留。确定继续吗？',
+      confirmLabel: '确认重开本局',
+      danger: false,
+      onConfirm: executeResetSession,
+    });
+  }, [executeResetSession]);
 
   const handleStartChallenge = useCallback(
     (seconds: number) => {
@@ -353,7 +466,10 @@ export function App(): React.ReactElement {
 
       if (shouldStartFreshSession) {
         engine.reset(settings);
+        sessionPointsRef.current = 0;
         setSessionAquariumPoints(0);
+        setTankFishIds(null);
+        setResetToken((t) => t + 1);
         setArchivedSessionId(null);
         setCelebrationSummary(null);
       }
@@ -382,34 +498,53 @@ export function App(): React.ReactElement {
     engine.reset(settings);
     engine.beginChallenge(duration);
     engine.start();
+    sessionPointsRef.current = 0;
     setSessionAquariumPoints(0);
+    setTankFishIds(null);
+    setResetToken((t) => t + 1);
     setArchivedSessionId(null);
     setCelebrationSummary(null);
     setSnapshot(engine.getSnapshot());
-    showToast('新一轮蓝洞下潜开始，计时已归零');
+    showToast('新一局蓝洞下潜开始，本局积分与计时已归零');
   }, [settings, showToast]);
 
-  const handleSwitchAudioMode = useCallback(
-    async (mode: AudioSourceMode) => {
-      if (mode === 'demo') {
-        await ensureAudioReady('demo');
-        showToast('已切换至无麦克风演示模式，可拖动底部滑块测试声压与吓鱼效果');
+  const handleSwitchWorkMode = useCallback(
+    async (mode: AppWorkMode) => {
+      if (mode === settingsRef.current.workMode) return;
+      const nextSettings: QuietSettings = {
+        ...settingsRef.current,
+        workMode: mode,
+        theme: 'zen-aquarium',
+      };
+      settingsRef.current = nextSettings;
+      setSettings(nextSettings);
+      engineRef.current.updateSettings(nextSettings);
+
+      if (mode === 'focus') {
+        audioMonitorRef.current.stopMicrophone();
+        setMicActive(false);
+        setErrorBanner(null);
+        setCalibrationOpen(false);
+        setSnapshot(engineRef.current.getSnapshot());
+        showToast('已切换至「专注模式」：纯沉浸专注计时，与环境噪音无关');
       } else {
-        const ok = await ensureAudioReady('mic');
-        if (ok) showToast('已连接实时麦克风监测');
+        const ok = await ensureMicReady();
+        if (ok) {
+          showToast('已切换至「安静模式」：已开启实时噪音监测，安静聚鱼、噪音惊吓扣分');
+        }
       }
     },
-    [ensureAudioReady, showToast],
+    [ensureMicReady, showToast],
   );
 
   const handleChangeDevice = useCallback(
     async (deviceId: string) => {
       setSelectedDeviceId(deviceId);
-      if (audioMode === 'mic') {
-        await ensureAudioReady('mic', deviceId);
+      if (settingsRef.current.workMode === 'quiet') {
+        await ensureMicReady(deviceId);
       }
     },
-    [audioMode, ensureAudioReady],
+    [ensureMicReady],
   );
 
   const handleToggleMute = useCallback(() => {
@@ -421,13 +556,14 @@ export function App(): React.ReactElement {
   }, []);
 
   const handleOpenCalibration = useCallback(async () => {
-    if (audioMode === 'mic' && !audioMonitorRef.current.isMicActive()) {
-      const ok = await ensureAudioReady('mic');
+    if (settingsRef.current.workMode !== 'quiet') return;
+    if (!audioMonitorRef.current.isMicActive()) {
+      const ok = await ensureMicReady();
       if (!ok) return;
     }
     audioMonitorRef.current.resume();
     setCalibrationOpen(true);
-  }, [audioMode, ensureAudioReady]);
+  }, [ensureMicReady]);
 
   const handleOpenReport = useCallback(() => {
     const summary = engineRef.current.buildSummary();
@@ -480,59 +616,66 @@ export function App(): React.ReactElement {
       const dt = Math.min(0.5, Math.max(0.02, (now - lastTick) / 1000));
       lastTick = now;
 
-      const reading = audioMonitorRef.current.sample(now);
-      setBands(reading.bands);
-      setTelemetry(reading.telemetry);
+      const isFocus = settingsRef.current.workMode === 'focus';
+      let outcome;
 
-      const isAudioLive =
-        audioMonitorRef.current.isMicActive() || audioMonitorRef.current.getMode() === 'demo';
-
-      if (isAudioLive) {
-        const instantDb = Number(reading.rawDb.toFixed(1));
-        const dbAttackRate = (instantDb - prevInstantDb) / dt;
-        prevInstantDb = instantDb;
-        setLiveRawDb(instantDb);
-        setLiveTrace((prev) => {
-          const next = [...prev, instantDb];
-          return next.length > 140 ? next.slice(next.length - 140) : next;
-        });
-        setClassification(
-          classifyAcousticSignature({
-            rawDb: instantDb,
-            baselineDb: settingsRef.current.baselineDb,
-            warningDb: settingsRef.current.warningDb,
-            breachDb: settingsRef.current.breachDb,
-            dbAttackRate,
-            telemetry: reading.telemetry,
-          }),
+      if (isFocus) {
+        outcome = engineRef.current.step(
+          settingsRef.current.baselineDb,
+          dt,
+          Date.now(),
+          { ignoreNoise: true },
         );
+        setSnapshot(outcome.snapshot);
+      } else {
+        const reading = audioMonitorRef.current.sample(now);
+        setBands(reading.bands);
+        setTelemetry(reading.telemetry);
+
+        const isAudioLive = audioMonitorRef.current.isMicActive();
+
+        if (isAudioLive) {
+          const instantDb = Number(reading.rawDb.toFixed(1));
+          const dbAttackRate = (instantDb - prevInstantDb) / dt;
+          prevInstantDb = instantDb;
+          setLiveRawDb(instantDb);
+          setLiveTrace((prev) => {
+            const next = [...prev, instantDb];
+            return next.length > 140 ? next.slice(next.length - 140) : next;
+          });
+          setClassification(
+            classifyAcousticSignature({
+              rawDb: instantDb,
+              baselineDb: settingsRef.current.baselineDb,
+              warningDb: settingsRef.current.warningDb,
+              breachDb: settingsRef.current.breachDb,
+              dbAttackRate,
+              telemetry: reading.telemetry,
+            }),
+          );
+        }
+
+        // Use peak-captured real-time dB (instant attack, gentle release) so noisy speech is NEVER counted as quiet time
+        const effectiveDb = isAudioLive
+          ? Math.max(reading.rawDb, reading.smoothedDb)
+          : settingsRef.current.baselineDb;
+        outcome = engineRef.current.step(effectiveDb, dt, Date.now());
+        setSnapshot(outcome.snapshot);
+
+        const bridge = getNativeBridge();
+        if (bridge?.updateMenuBar && now - lastMenuBarSyncMs >= 240) {
+          lastMenuBarSyncMs = now;
+          const barDb = isAudioLive ? reading.rawDb : outcome.snapshot.currentDb;
+          const liveStatus =
+            barDb >= settingsRef.current.breachDb
+              ? 'breach'
+              : barDb >= settingsRef.current.warningDb
+                ? 'warning'
+                : 'quiet';
+          void bridge.updateMenuBar(barDb, liveStatus, isAudioLive).catch(() => {});
+        }
       }
 
-      const outcome = engineRef.current.step(reading.smoothedDb, dt, Date.now());
-      setSnapshot(outcome.snapshot);
-
-      // Sync macOS top Menu Bar live decibel HUD at ~4 Hz
-      const bridge = getNativeBridge();
-      if (bridge?.updateMenuBar && now - lastMenuBarSyncMs >= 240) {
-        lastMenuBarSyncMs = now;
-        const barDb = isAudioLive ? reading.rawDb : outcome.snapshot.currentDb;
-        const liveStatus =
-          barDb >= settingsRef.current.breachDb
-            ? 'breach'
-            : barDb >= settingsRef.current.warningDb
-              ? 'warning'
-              : 'quiet';
-        void bridge.updateMenuBar(barDb, liveStatus, isAudioLive).catch(() => {});
-      }
-
-      if (outcome.shouldPlayAlert) {
-        soundNotifierRef.current.playAlert(
-          settingsRef.current.soundAlertMode,
-          settingsRef.current.alertVolume,
-        );
-      }
-
-      // Challenge completed: celebrate silently and archive this session once.
       if (outcome.justCompletedChallenge) {
         const summary = engineRef.current.buildSummary();
         setCelebrationSummary(summary);
@@ -545,7 +688,6 @@ export function App(): React.ReactElement {
         setArchivedSessionId(summary.id);
       }
 
-      // Periodically checkpoint the live session
       const totalSec = outcome.snapshot.totalSeconds;
       if (totalSec < lastAutoSaveSec) {
         lastAutoSaveSec = 0;
@@ -580,7 +722,9 @@ export function App(): React.ReactElement {
         return;
       }
       if (e.key === 'Escape') {
-        if (calibrationOpen) setCalibrationOpen(false);
+        if (confirmDialog) setConfirmDialog(null);
+        else if (selectedFish) setSelectedFish(null);
+        else if (calibrationOpen) setCalibrationOpen(false);
         else if (reportOpen) setReportOpen(false);
         else if (settingsOpen) setSettingsOpen(false);
         else if (catalogOpen) setCatalogOpen(false);
@@ -589,6 +733,8 @@ export function App(): React.ReactElement {
         return;
       }
       if (
+        confirmDialog ||
+        selectedFish ||
         calibrationOpen ||
         reportOpen ||
         settingsOpen ||
@@ -604,9 +750,11 @@ export function App(): React.ReactElement {
         void handleToggleRun();
       } else if (e.key === 'b' || e.key === 'B') {
         handleOpenCatalog('marinca');
-      } else if (e.key === 'm' || e.key === 'M') {
+      } else if ((e.key === 'w' || e.key === 'W') && settingsRef.current.workMode === 'quiet') {
+        updateSettings({ showLiveWave: !settingsRef.current.showLiveWave });
+      } else if ((e.key === 'm' || e.key === 'M') && settingsRef.current.workMode === 'quiet') {
         handleToggleMute();
-      } else if (e.key === 'c' || e.key === 'C') {
+      } else if ((e.key === 'c' || e.key === 'C') && settingsRef.current.workMode === 'quiet') {
         void handleOpenCalibration();
       } else if (e.key === 'r' || e.key === 'R') {
         handleOpenReport();
@@ -624,7 +772,10 @@ export function App(): React.ReactElement {
     handleOpenCalibration,
     handleOpenReport,
     handleToggleFullscreen,
+    updateSettings,
     isFullscreen,
+    confirmDialog,
+    selectedFish,
     calibrationOpen,
     reportOpen,
     settingsOpen,
@@ -632,17 +783,36 @@ export function App(): React.ReactElement {
     celebrationSummary,
   ]);
 
+  const isFocusMode = workMode === 'focus';
+  const shellStatus = isFocusMode ? (snapshot.running ? 'quiet' : 'idle') : snapshot.status;
+  const hasVisibleLiveWave = !isFocusMode && !isFullscreen && settings.showLiveWave;
+  const tankPaused = catalogOpen || Boolean(selectedFish);
+
   return (
-    <div className={`app-shell status-${snapshot.status}`}>
+    <div
+      className={`app-shell mode-${workMode} status-${shellStatus} ${
+        hasVisibleLiveWave ? 'has-live-wave' : ''
+      }`}
+      data-perf={resolvedRenderTier}
+    >
       {!isFullscreen && (
         <ControlBar
-          running={snapshot.running}
-          audioMode={audioMode}
+          snapshot={snapshot}
+          workMode={workMode}
           micActive={micActive}
+          liveDb={micActive ? liveRawDb : snapshot.currentDb}
           settings={settings}
+          resolvedRenderTier={resolvedRenderTier}
           levelProgress={levelProgress}
+          catalogCount={honor.unlockedFishIds.length}
+          onSwitchWorkMode={(mode) => void handleSwitchWorkMode(mode)}
           onToggleRun={() => void handleToggleRun()}
+          onStartChallenge={handleStartChallenge}
+          onResetSession={handleRequestResetSession}
           onToggleMute={handleToggleMute}
+          onToggleLiveWave={() =>
+            updateSettings({ showLiveWave: !settings.showLiveWave })
+          }
           onOpenCalibration={() => void handleOpenCalibration()}
           onOpenCatalog={handleOpenCatalog}
           onOpenReport={handleOpenReport}
@@ -652,10 +822,11 @@ export function App(): React.ReactElement {
               displayMode: settings.displayMode === 'dark' ? 'light' : 'dark',
             })
           }
+          onChangeGraphicsQuality={(graphicsQuality) => updateSettings({ graphicsQuality })}
           onToggleFullscreen={() => void handleToggleFullscreen()}
           onRequestMic={() => {
-            void ensureAudioReady('mic').then((ok) => {
-              if (ok) showToast('麦克风已连接，可以开始蓝洞专注');
+            void ensureMicReady().then((ok) => {
+              if (ok) showToast('麦克风已连接，可以开始教室安静监测');
             });
           }}
         />
@@ -673,41 +844,28 @@ export function App(): React.ReactElement {
         </button>
       )}
 
-      {/* Microphone Error Banner with 1-click Demo Fallback */}
-      {errorBanner && (
-        <div
-          style={{
-            zIndex: 25,
-            background: 'rgba(239, 68, 68, 0.16)',
-            borderBottom: '1px solid rgba(239, 68, 68, 0.42)',
-            padding: '10px 20px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '12px',
-            fontSize: '13px',
-          }}
-        >
-          <span>{errorBanner}</span>
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+      {/* Microphone Error Banner (Quiet Mode only) with 1-click Focus Mode Switch */}
+      {!isFocusMode && errorBanner && (
+        <div className="mic-error-banner glass-panel" role="alert">
+          <span className="mic-error-text">{errorBanner}</span>
+          <div className="mic-error-actions">
             <button
               type="button"
-              className="btn btn-primary"
+              className="btn btn-primary mic-error-switch-btn"
               onClick={() => {
-                void handleSwitchAudioMode('demo').then(() => {
+                void handleSwitchWorkMode('focus').then(() => {
                   engineRef.current.start();
                   setSnapshot(engineRef.current.getSnapshot());
                 });
               }}
-              style={{ padding: '5px 11px', fontSize: '12px' }}
             >
-              改用无麦克风演示模式
+              切换至专注模式
             </button>
             <button
               type="button"
-              className="btn icon-btn"
+              className="btn icon-btn mic-error-close-btn"
               onClick={() => setErrorBanner(null)}
-              style={{ width: '28px', height: '28px' }}
+              aria-label="关闭提示"
             >
               <X size={14} />
             </button>
@@ -727,25 +885,32 @@ export function App(): React.ReactElement {
       <main className="main-stage">
         <div className="stage-content">
           <ZenAquariumTheme
+            workMode={workMode}
             snapshot={snapshot}
             settings={settings}
             honor={honor}
             levelProgress={levelProgress}
             sessionAquariumPoints={sessionAquariumPoints}
             resetToken={resetToken}
+            scareToken={scareToken}
             bands={bands}
-            audioLive={micActive || audioMode === 'demo'}
+            audioLive={!isFocusMode && micActive}
             liveRawDb={liveRawDb}
             telemetry={telemetry}
             classification={classification}
+            renderTier={resolvedRenderTier}
+            paused={tankPaused}
+            onAutoDowngrade={handleAutoDowngrade}
             onUpdateSettings={updateSettings}
             onFishArrived={handleFishArrived}
+            onFishFled={handleFishFled}
+            onSelectFish={setSelectedFish}
             onTankResidentsChange={handleTankResidentsChange}
             onOpenAquariumCatalog={handleOpenCatalog}
           />
         </div>
 
-        {snapshot.running && snapshot.status === 'grace-buffer' && (
+        {!isFocusMode && snapshot.running && snapshot.status === 'grace-buffer' && (
           <GraceShield
             remainingSeconds={snapshot.graceRemainingSeconds}
             graceSeconds={settings.graceSeconds}
@@ -753,15 +918,15 @@ export function App(): React.ReactElement {
         )}
       </main>
 
-      {!isFullscreen && (
+      {!isFocusMode && !isFullscreen && settings.showLiveWave && (
         <LiveWaveStrip
           waveHistory={snapshot.waveHistory}
           liveTrace={liveTrace}
           bands={bands}
           telemetry={telemetry}
           classification={classification}
-          audioActive={micActive || audioMode === 'demo'}
-          currentDb={micActive || audioMode === 'demo' ? liveRawDb : snapshot.currentDb}
+          audioActive={micActive}
+          currentDb={micActive ? liveRawDb : snapshot.currentDb}
           settings={settings}
           visible={settings.showLiveWave}
           onToggleVisible={() =>
@@ -771,27 +936,9 @@ export function App(): React.ReactElement {
         />
       )}
 
-      {!isFullscreen && (
-        <ChallengePanel
-          snapshot={snapshot}
-          settings={settings}
-          levelProgress={levelProgress}
-          audioMode={audioMode}
-          demoDb={demoDb}
-          onStartChallenge={handleStartChallenge}
-          onDemoDbChange={(db) => {
-            setDemoDb(db);
-            audioMonitorRef.current.setDemoDb(db);
-          }}
-          onDemoBurst={(peakDb, durationMs) =>
-            audioMonitorRef.current.triggerDemoBurst(peakDb, durationMs)
-          }
-        />
-      )}
-
       {/* Modals & Drawers */}
       <CalibrationModal
-        open={calibrationOpen}
+        open={!isFocusMode && calibrationOpen}
         audioMonitor={audioMonitorRef.current}
         settings={settings}
         onApply={(patch) => {
@@ -818,26 +965,42 @@ export function App(): React.ReactElement {
         initialTab={catalogTab}
         unlockedFishIds={honor.unlockedFishIds}
         fishCatchCounts={honor.fishCatchCounts}
-        tankFishIds={honor.tankFishIds}
+        tankFishIds={tankFishIds}
         levelProgress={levelProgress}
-        onResetTank={handleResetAquarium}
+        renderTier={resolvedRenderTier}
+        onSelectFish={setSelectedFish}
+        onResetTank={handleRequestResetCatalog}
         onClose={() => setCatalogOpen(false)}
+      />
+
+      <FishBioModal
+        species={selectedFish}
+        catchCount={selectedFish ? (honor.fishCatchCounts[selectedFish.id] ?? 0) : 0}
+        renderTier={resolvedRenderTier}
+        onClose={() => setSelectedFish(null)}
       />
 
       <SettingsDrawer
         open={settingsOpen}
         settings={settings}
-        audioMode={audioMode}
+        resolvedRenderTier={resolvedRenderTier}
+        workMode={workMode}
         devices={devices}
         selectedDeviceId={selectedDeviceId}
         onChangeDevice={(id) => void handleChangeDevice(id)}
-        onSwitchAudioMode={(m) => void handleSwitchAudioMode(m)}
+        onSwitchWorkMode={(m) => void handleSwitchWorkMode(m)}
         onUpdateSettings={updateSettings}
-        onPreviewSound={(mode) =>
-          soundNotifierRef.current.playAlert(mode, settings.alertVolume)
-        }
-        onResetSession={handleResetSession}
-        onResetAquarium={handleResetAquarium}
+        onPreviewSound={(mode) => {
+          soundNotifierRef.current.unlock();
+          soundNotifierRef.current.playAlert(mode, settings.alertVolume);
+        }}
+        onTestScare={() => {
+          soundNotifierRef.current.unlock();
+          lastFleeAlertAtMsRef.current = -Infinity;
+          setScareToken((t) => t + 1);
+        }}
+        onResetSession={handleRequestResetSession}
+        onResetAquarium={handleRequestResetCatalog}
         onClose={() => setSettingsOpen(false)}
       />
 
@@ -852,6 +1015,16 @@ export function App(): React.ReactElement {
           onClose={() => setCelebrationSummary(null)}
         />
       )}
+
+      <ConfirmModal
+        open={Boolean(confirmDialog)}
+        title={confirmDialog?.title ?? ''}
+        message={confirmDialog?.message ?? ''}
+        confirmLabel={confirmDialog?.confirmLabel}
+        danger={confirmDialog?.danger}
+        onConfirm={() => confirmDialog?.onConfirm()}
+        onCancel={() => setConfirmDialog(null)}
+      />
     </div>
   );
 }

@@ -1,89 +1,30 @@
-export type FishRarity = '基础' | '精良' | '稀有' | '史诗' | '传说';
-
-export const FISH_RARITY_ORDER: readonly FishRarity[] = [
-  '基础',
-  '精良',
-  '稀有',
-  '史诗',
-  '传说',
-] as const;
-
-export const FISH_RARITY_META: Record<
+import {
+  FISH_RARITY_META,
+  FISH_RARITY_ORDER,
+  FISH_SPECIES,
+  FishFinStyle,
+  FishHeadStyle,
+  FishPatternKind,
   FishRarity,
-  { label: string; color: string; glow: string; bg: string }
-> = {
-  基础: {
-    label: '普通',
-    color: '#cbd5e1',
-    glow: 'rgba(203, 213, 225, 0.55)',
-    bg: 'rgba(148, 163, 184, 0.18)',
-  },
-  精良: {
-    label: '精良',
-    color: '#34d399',
-    glow: 'rgba(52, 211, 153, 0.65)',
-    bg: 'rgba(52, 211, 153, 0.18)',
-  },
-  稀有: {
-    label: '稀有',
-    color: '#38bdf8',
-    glow: 'rgba(56, 189, 248, 0.72)',
-    bg: 'rgba(56, 189, 248, 0.18)',
-  },
-  史诗: {
-    label: '史诗',
-    color: '#c084fc',
-    glow: 'rgba(192, 132, 252, 0.78)',
-    bg: 'rgba(192, 132, 252, 0.2)',
-  },
-  传说: {
-    label: '传说',
-    color: '#fbbf24',
-    glow: 'rgba(251, 191, 36, 0.88)',
-    bg: 'rgba(251, 191, 36, 0.22)',
-  },
+  FishSpecies,
+  FishVisualKind,
+  FishVisualTraits,
+} from './fishCatalog';
+
+export {
+  FISH_RARITY_META,
+  FISH_RARITY_ORDER,
+  FISH_SPECIES,
 };
-
-export type FishVisualKind =
-  | 'clownfish'
-  | 'neon-tetra'
-  | 'koi'
-  | 'jellyfish'
-  | 'angelfish'
-  | 'blue-tang'
-  | 'pufferfish'
-  | 'seahorse'
-  | 'turtle'
-  | 'betta'
-  | 'moorish-idol'
-  | 'lionfish'
-  | 'ribbon-eel'
-  | 'manta'
-  | 'shark'
-  | 'whale';
-
-export interface FishSpecies {
-  id: string;
-  name: string;
-  englishName: string;
-  kind: FishVisualKind;
-  rarity: FishRarity;
-  /** Points earned when this fish joins the aquarium (strictly higher for rarer species). */
-  points: number;
-  /** Dave-the-Diver style Blue Hole habitat depth zone. */
-  depthZone: string;
-  unlockAtQuietSec: number;
-  baseCount: number;
-  primaryColor: string;
-  secondaryColor: string;
-  accentColor: string;
-  baseSize: number;
-  speed: number;
-  layer: 'fg' | 'mid' | 'bg';
-  schooling: boolean;
-  spineSegments: number;
-  description: string;
-}
+export type {
+  FishFinStyle,
+  FishHeadStyle,
+  FishPatternKind,
+  FishRarity,
+  FishSpecies,
+  FishVisualKind,
+  FishVisualTraits,
+};
 
 export interface AquariumLevelConfig {
   level: number;
@@ -92,9 +33,25 @@ export interface AquariumLevelConfig {
   depthLabel: string;
   minPoints: number;
   accentColor: string;
+  /** Short explicit milestone tag summarizing what this level unlocks. */
+  tierBadge: string;
   tagline: string;
   /** Percentage probabilities (0-100, summing to 100) for each FishRarity tier. */
   rarityWeights: Record<FishRarity, number>;
+}
+
+/** Explicit minimum aquarium level where each rarity tier first becomes obtainable. */
+export const RARITY_MIN_LEVEL: Record<FishRarity, number> = {
+  基础: 1,
+  精良: 1,
+  稀有: 2,
+  史诗: 3,
+  传说: 5,
+};
+
+export function formatRarityPercent(pct: number): string {
+  if (pct <= 0) return '0%';
+  return Number.isInteger(pct) ? `${pct}%` : `${Number(pct.toFixed(1))}%`;
 }
 
 export const AQUARIUM_LEVELS: AquariumLevelConfig[] = [
@@ -105,399 +62,158 @@ export const AQUARIUM_LEVELS: AquariumLevelConfig[] = [
     depthLabel: '0–30m',
     minPoints: 0,
     accentColor: '#38bdf8',
-    tagline: '阳光穿透的蓝洞浅海，小丑鱼与霓虹灯鱼成群游弋。',
-    rarityWeights: { 基础: 68, 精良: 24, 稀有: 7, 史诗: 1, 传说: 0 },
+    tierBadge: '浅海起步 · 仅普通 / 精良',
+    tagline: '阳光穿透的蓝洞浅海（0–30m），以普通与精良浅海鱼为主，积攒积分解锁更深水域。',
+    rarityWeights: { 基础: 82, 精良: 18, 稀有: 0, 史诗: 0, 传说: 0 },
   },
   {
     level: 2,
     name: '阳光礁石区',
     englishName: 'Sunlit Coral Reef',
     depthLabel: '30–60m',
-    minPoints: 80,
+    minPoints: 150,
     accentColor: '#2dd4bf',
-    tagline: '缤纷珊瑚礁与海葵盛放，开始吸引珍稀礁鱼与深海访客。',
-    rarityWeights: { 基础: 48, 精良: 30, 稀有: 16, 史诗: 5, 传说: 1 },
+    tierBadge: '解锁「稀有」6% · 开放至 60m',
+    tagline: '缤纷珊瑚礁与海葵盛放，首次解锁稀有级鱼类（6%），史诗与传说仍深藏更深海域。',
+    rarityWeights: { 基础: 64, 精良: 30, 稀有: 6, 史诗: 0, 传说: 0 },
   },
   {
     level: 3,
     name: '蓝洞中层域',
     englishName: 'Blue Hole Medium Depths',
     depthLabel: '60–130m',
-    minPoints: 260,
+    minPoints: 500,
     accentColor: '#60a5fa',
-    tagline: '光柱渐入湛蓝深处，水母、神仙鱼与海龟频繁现身。',
-    rarityWeights: { 基础: 30, 精良: 28, 稀有: 26, 史诗: 12, 传说: 4 },
+    tierBadge: '解锁「史诗」1.5% · 开放至 130m',
+    tagline: '光柱渐入湛蓝中层，稀有鱼显著增多（14%），并首次极小概率邂逅史诗深海霸主！',
+    rarityWeights: { 基础: 48.5, 精良: 36, 稀有: 14, 史诗: 1.5, 传说: 0 },
   },
   {
     level: 4,
     name: '幽蓝深海沟',
     englishName: 'Blue Hole Depths',
     depthLabel: '130–200m',
-    minPoints: 650,
+    minPoints: 1300,
     accentColor: '#a78bfa',
-    tagline: '荧光浮游微粒点亮幽蓝海域，史诗与传说巨兽概率激增。',
-    rarityWeights: { 基础: 16, 精良: 22, 稀有: 30, 史诗: 22, 传说: 10 },
+    tierBadge: '深海进阶 · 稀有 23% / 史诗 4%',
+    tagline: '荧光微粒点亮幽蓝深海沟，鮟鱇鱼、皇带鱼、海龟等高分史诗生物进入视野。',
+    rarityWeights: { 基础: 35, 精良: 38, 稀有: 23, 史诗: 4, 传说: 0 },
   },
   {
     level: 5,
     name: '冰河秘境',
     englishName: 'Glacial Passage',
     depthLabel: '200–350m',
-    minPoints: 1350,
+    minPoints: 2800,
     accentColor: '#67e8f9',
-    tagline: '极光般的冰蓝水幕流动其间，史诗与传说海洋生物成为常客。',
-    rarityWeights: { 基础: 8, 精良: 14, 稀有: 28, 史诗: 30, 传说: 20 },
+    tierBadge: '解锁「传说」1% · 开放至 350m',
+    tagline: '极光冰蓝水幕流动其间，百里挑一的传说级巨兽（1%）首次在蓝洞现身！',
+    rarityWeights: { 基础: 25, 精良: 36, 稀有: 30.5, 史诗: 7.5, 传说: 1 },
   },
   {
     level: 6,
     name: '鲛人星海圣殿',
     englishName: 'Sea People Sanctuary',
     depthLabel: '350m+',
-    minPoints: 2500,
+    minPoints: 5500,
     accentColor: '#fbbf24',
-    tagline: '远古鲛人遗迹微光苏醒，星海蓝鲸与深海霸主常驻巡游！',
-    rarityWeights: { 基础: 4, 精良: 10, 稀有: 22, 史诗: 32, 传说: 32 },
+    tierBadge: '满级百鱼全开 · 史诗 10% / 传说 3%',
+    tagline: '远古鲛人遗迹全海域开放，100 种海洋生物齐聚，每一次传说巨兽（3%）现身仍是震撼奇遇！',
+    rarityWeights: { 基础: 18, 精良: 33, 稀有: 36, 史诗: 10, 传说: 3 },
   },
 ];
 
-export const FISH_SPECIES: FishSpecies[] = [
-  {
-    id: 'neon-tetra',
-    name: '蓝霓虹灯鱼',
-    englishName: 'Neon Tetra',
-    kind: 'neon-tetra',
-    rarity: '基础',
-    points: 10,
-    depthZone: '0–30m 浅海珊瑚带',
-    unlockAtQuietSec: 0,
-    baseCount: 7,
-    primaryColor: '#38bdf8',
-    secondaryColor: '#0284c7',
-    accentColor: '#fb7185',
-    baseSize: 15,
-    speed: 1.18,
-    layer: 'fg',
-    schooling: true,
-    spineSegments: 7,
-    description: '灵动群游的电光灯鱼，自带荧光幽蓝侧线与红宝石尾鳍。',
-  },
-  {
-    id: 'clownfish',
-    name: '珊瑚小丑鱼',
-    englishName: 'Ocellaris Clownfish',
-    kind: 'clownfish',
-    rarity: '基础',
-    points: 15,
-    depthZone: '0–30m 浅海珊瑚带',
-    unlockAtQuietSec: 0,
-    baseCount: 3,
-    primaryColor: '#fb923c',
-    secondaryColor: '#fff7ed',
-    accentColor: '#0f172a',
-    baseSize: 21,
-    speed: 0.92,
-    layer: 'fg',
-    schooling: true,
-    spineSegments: 8,
-    description: '温柔守护海葵与珊瑚礁，一听见喧哗就会慌忙逃离。',
-  },
-  {
-    id: 'blue-tang',
-    name: '宝蓝倒吊鱼',
-    englishName: 'Regal Blue Tang',
-    kind: 'blue-tang',
-    rarity: '精良',
-    points: 25,
-    depthZone: '0–50m 阳光礁石区',
-    unlockAtQuietSec: 60,
-    baseCount: 4,
-    primaryColor: '#2563eb',
-    secondaryColor: '#0f172a',
-    accentColor: '#facc15',
-    baseSize: 22,
-    speed: 1.08,
-    layer: 'fg',
-    schooling: true,
-    spineSegments: 8,
-    description: '宝蓝身躯配亮金尾鳍的热带精灵，成群穿梭在阳光水柱间。',
-  },
-  {
-    id: 'puffer-fish',
-    name: '呆萌黄金刺豚',
-    englishName: 'Porcupine Puffer',
-    kind: 'pufferfish',
-    rarity: '精良',
-    points: 30,
-    depthZone: '20–60m 阳光礁石区',
-    unlockAtQuietSec: 120,
-    baseCount: 2,
-    primaryColor: '#fcd34d',
-    secondaryColor: '#fef9c3',
-    accentColor: '#92400e',
-    baseSize: 24,
-    speed: 0.68,
-    layer: 'fg',
-    schooling: false,
-    spineSegments: 7,
-    description: '平时圆润憨态可掬，一旦被噪音吓到会瞬间鼓成带刺圆球！',
-  },
-  {
-    id: 'golden-koi',
-    name: '鸿运锦鲤',
-    englishName: 'Kohaku Koi',
-    kind: 'koi',
-    rarity: '精良',
-    points: 35,
-    depthZone: '10–50m 阳光礁石区',
-    unlockAtQuietSec: 180,
-    baseCount: 3,
-    primaryColor: '#fffbeb',
-    secondaryColor: '#f97316',
-    accentColor: '#ef4444',
-    baseSize: 31,
-    speed: 0.84,
-    layer: 'mid',
-    schooling: true,
-    spineSegments: 11,
-    description: '丝绸般柔韧摆尾的红白祥瑞锦鲤，能为蓝洞带来丰厚专注积分。',
-  },
-  {
-    id: 'sea-horse',
-    name: '霓虹珊瑚海马',
-    englishName: 'Luminous Seahorse',
-    kind: 'seahorse',
-    rarity: '稀有',
-    points: 50,
-    depthZone: '30–90m 蓝洞中层域',
-    unlockAtQuietSec: 240,
-    baseCount: 2,
-    primaryColor: '#fb7185',
-    secondaryColor: '#fda4af',
-    accentColor: '#fef08a',
-    baseSize: 22,
-    speed: 0.36,
-    layer: 'fg',
-    schooling: false,
-    spineSegments: 6,
-    description: '在海草丛中直立轻盈悬浮的梦幻小精灵，背鳍高频微颤。',
-  },
-  {
-    id: 'moorish-idol',
-    name: '丝带角蝶镰鱼',
-    englishName: 'Moorish Idol',
-    kind: 'moorish-idol',
-    rarity: '稀有',
-    points: 60,
-    depthZone: '30–100m 蓝洞中层域',
-    unlockAtQuietSec: 300,
-    baseCount: 2,
-    primaryColor: '#f8fafc',
-    secondaryColor: '#0f172a',
-    accentColor: '#facc15',
-    baseSize: 27,
-    speed: 0.86,
-    layer: 'mid',
-    schooling: true,
-    spineSegments: 8,
-    description: '飘逸的丝带状长背鳍随泳姿婉转摆动，堪称蓝洞礁区视觉焦点。',
-  },
-  {
-    id: 'halfmoon-betta',
-    name: '幻羽半月斗鱼',
-    englishName: 'Halfmoon Betta',
-    kind: 'betta',
-    rarity: '稀有',
-    points: 70,
-    depthZone: '40–110m 蓝洞中层域',
-    unlockAtQuietSec: 360,
-    baseCount: 2,
-    primaryColor: '#6366f1',
-    secondaryColor: '#ec4899',
-    accentColor: '#38bdf8',
-    baseSize: 29,
-    speed: 0.72,
-    layer: 'fg',
-    schooling: false,
-    spineSegments: 10,
-    description: '如水中流动的蓝紫丝绸礼服，半月霓裳尾鳍自带折射微光。',
-  },
-  {
-    id: 'angel-fish',
-    name: '皇冠神仙鱼',
-    englishName: 'Emperor Angelfish',
-    kind: 'angelfish',
-    rarity: '稀有',
-    points: 80,
-    depthZone: '50–120m 蓝洞中层域',
-    unlockAtQuietSec: 420,
-    baseCount: 2,
-    primaryColor: '#facc15',
-    secondaryColor: '#0f172a',
-    accentColor: '#38bdf8',
-    baseSize: 30,
-    speed: 0.74,
-    layer: 'mid',
-    schooling: false,
-    spineSegments: 8,
-    description: '飘逸长鳍划出金色流光的礁海贵族，只青睐安静沉稳的水域。',
-  },
-  {
-    id: 'moon-jelly',
-    name: '幻彩荧光水母',
-    englishName: 'Bioluminescent Jelly',
-    kind: 'jellyfish',
-    rarity: '稀有',
-    points: 90,
-    depthZone: '60–150m 蓝洞中层域',
-    unlockAtQuietSec: 480,
-    baseCount: 3,
-    primaryColor: '#c084fc',
-    secondaryColor: '#38bdf8',
-    accentColor: '#f5d0fe',
-    baseSize: 29,
-    speed: 0.44,
-    layer: 'mid',
-    schooling: false,
-    spineSegments: 6,
-    description: '拖曳发光流苏触手随水流优雅脉动，蓝洞中层的梦幻发光体。',
-  },
-  {
-    id: 'lion-fish',
-    name: '焰羽狮子鱼',
-    englishName: 'Red Lionfish',
-    kind: 'lionfish',
-    rarity: '史诗',
-    points: 130,
-    depthZone: '80–180m 幽蓝深海沟',
-    unlockAtQuietSec: 600,
-    baseCount: 1,
-    primaryColor: '#f43f5e',
-    secondaryColor: '#fff1f2',
-    accentColor: '#fbbf24',
-    baseSize: 33,
-    speed: 0.58,
-    layer: 'mid',
-    schooling: false,
-    spineSegments: 9,
-    description: '展开绚丽如皇冠的斑马纹棘鳍，从容巡视蓝洞深海领地。',
-  },
-  {
-    id: 'ribbon-eel',
-    name: '幽蓝丝带鳗',
-    englishName: 'Blue Ribbon Eel',
-    kind: 'ribbon-eel',
-    rarity: '史诗',
-    points: 150,
-    depthZone: '110–200m 幽蓝深海沟',
-    unlockAtQuietSec: 720,
-    baseCount: 1,
-    primaryColor: '#0ea5e9',
-    secondaryColor: '#1d4ed8',
-    accentColor: '#facc15',
-    baseSize: 24,
-    speed: 0.94,
-    layer: 'mid',
-    schooling: false,
-    spineSegments: 18,
-    description: '18 节柔韧脊柱如液态霓虹缎带般在幽蓝深海中蜿蜒穿梭。',
-  },
-  {
-    id: 'pearl-turtle',
-    name: '珍珠绿海龟',
-    englishName: 'Emerald Sea Turtle',
-    kind: 'turtle',
-    rarity: '史诗',
-    points: 180,
-    depthZone: '80–220m 幽蓝深海沟',
-    unlockAtQuietSec: 900,
-    baseCount: 2,
-    primaryColor: '#34d399',
-    secondaryColor: '#065f46',
-    accentColor: '#a7f3d0',
-    baseSize: 36,
-    speed: 0.56,
-    layer: 'mid',
-    schooling: false,
-    spineSegments: 7,
-    description: '优雅划动双鳍漫游珊瑚峡谷，是蓝洞中备受欢迎的祥瑞老友。',
-  },
-  {
-    id: 'manta-ray',
-    name: '深海守护蝠鲼',
-    englishName: 'Giant Manta Ray',
-    kind: 'manta',
-    rarity: '传说',
-    points: 280,
-    depthZone: '150–300m 冰河秘境',
-    unlockAtQuietSec: 1200,
-    baseCount: 1,
-    primaryColor: '#60a5fa',
-    secondaryColor: '#1e3a8a',
-    accentColor: '#bae6fd',
-    baseSize: 52,
-    speed: 0.64,
-    layer: 'bg',
-    schooling: false,
-    spineSegments: 10,
-    description: '展翼滑翔于丁达尔光束间的深海之翼，现身即可大幅提升水族馆积分。',
-  },
-  {
-    id: 'hammerhead',
-    name: '银翼双髻鲨',
-    englishName: 'Scalloped Hammerhead',
-    kind: 'shark',
-    rarity: '传说',
-    points: 360,
-    depthZone: '180–350m 冰河秘境',
-    unlockAtQuietSec: 1350,
-    baseCount: 1,
-    primaryColor: '#94a3b8',
-    secondaryColor: '#334155',
-    accentColor: '#e2e8f0',
-    baseSize: 54,
-    speed: 0.9,
-    layer: 'bg',
-    schooling: false,
-    spineSegments: 12,
-    description: '银灰流线体态与标志性双髻头型，以强劲尾浪巡航深蓝远景。',
-  },
-  {
-    id: 'blue-whale',
-    name: '星海蓝鲸',
-    englishName: 'Abyssal Blue Whale',
-    kind: 'whale',
-    rarity: '传说',
-    points: 500,
-    depthZone: '350m+ 鲛人星海圣殿',
-    unlockAtQuietSec: 1500,
-    baseCount: 1,
-    primaryColor: '#38bdf8',
-    secondaryColor: '#0c4a6e',
-    accentColor: '#bae6fd',
-    baseSize: 70,
-    speed: 0.44,
-    layer: 'bg',
-    schooling: false,
-    spineSegments: 14,
-    description: '伴随星尘浮游生物巡游整片蓝洞的传说巨兽，象征极致专注的最高嘉奖。',
-  },
-];
+const ZONE_MIN_LEVEL = new Map<string, number>(
+  AQUARIUM_LEVELS.map((lvl) => [`${lvl.depthLabel} ${lvl.name}`, lvl.level]),
+);
 
-export const DEFAULT_UNLOCKED_FISH_IDS = FISH_SPECIES.filter(
-  (item) => item.unlockAtQuietSec === 0,
-).map((item) => item.id);
+/**
+ * Returns the minimum aquarium level required to encounter this species in the Blue Hole.
+ */
+export function getSpeciesMinLevel(species: FishSpecies): number {
+  const zoneLvl = ZONE_MIN_LEVEL.get(species.depthZone) ?? 1;
+  const rarityLvl = RARITY_MIN_LEVEL[species.rarity] ?? 1;
+  return Math.max(zoneLvl, rarityLvl);
+}
+
+/**
+ * Returns total count of species from the 100-fish catalog unlocked at or below `level`.
+ */
+export function getUnlockedSpeciesCountForLevel(level: number): number {
+  const clamped = Math.max(1, Math.min(AQUARIUM_LEVELS.length, Math.round(level)));
+  return FISH_SPECIES.filter((sp) => getSpeciesMinLevel(sp) <= clamped).length;
+}
+
+const SPECIES_BY_ID = new Map<string, FishSpecies>(FISH_SPECIES.map((item) => [item.id, item]));
+
+/** No species are pre-collected in the Marinca encyclopedia until encountered during focus. */
+export const DEFAULT_UNLOCKED_FISH_IDS: string[] = [];
 
 export function getSpeciesById(id: string): FishSpecies | undefined {
-  return FISH_SPECIES.find((item) => item.id === id);
+  return SPECIES_BY_ID.get(id);
 }
 
 export const AQUARIUM_SPAWN_INTERVAL_SEC = 30;
 export const AQUARIUM_MIN_SPAWN_INTERVAL_SEC = 5;
 export const AQUARIUM_MAX_SPAWN_INTERVAL_SEC = 300;
-export const AQUARIUM_DEFAULT_NOISE_FLEE_COUNT = 1;
+export const AQUARIUM_DEFAULT_NOISE_FLEE_COUNT = 10;
 export const AQUARIUM_MIN_NOISE_FLEE_COUNT = 1;
-export const AQUARIUM_MAX_NOISE_FLEE_COUNT = 10;
+export const AQUARIUM_MAX_NOISE_FLEE_COUNT = 20;
 export const AQUARIUM_MAX_FISH = 60;
+
+export interface NoiseSensitivityPreset {
+  id: 'high' | 'normal' | 'gentle';
+  label: string;
+  desc: string;
+  warningOffset: number;
+  breachOffset: number;
+  graceSeconds: number;
+}
+
+/**
+ * Unified fish noise sensitivity presets (merges warning/scare dB thresholds with sensitivity).
+ */
+export const NOISE_SENSITIVITY_PRESETS: Record<'high' | 'normal' | 'gentle', NoiseSensitivityPreset> = {
+  high: {
+    id: 'high',
+    label: '高灵敏',
+    desc: '考场 / 极静自习：轻声说话即警戒或惊吓',
+    warningOffset: 6,
+    breachOffset: 12,
+    graceSeconds: 0.6,
+  },
+  normal: {
+    id: 'normal',
+    label: '标准',
+    desc: '常规教室自习：均衡过滤翻书与偶发轻响',
+    warningOffset: 10,
+    breachOffset: 18,
+    graceSeconds: 1.0,
+  },
+  gentle: {
+    id: 'gentle',
+    label: '柔和',
+    desc: '轻声讨论：允许低声交流，明显喧哗才吓鱼',
+    warningOffset: 16,
+    breachOffset: 26,
+    graceSeconds: 1.5,
+  },
+};
+
+export function computeThresholdsForSensitivity(
+  baselineDb: number,
+  sensitivity: 'high' | 'normal' | 'gentle',
+): { warningDb: number; breachDb: number; graceSeconds: number } {
+  const preset = NOISE_SENSITIVITY_PRESETS[sensitivity];
+  const safeBase = Math.max(20, Math.min(70, Math.round(baselineDb || 38)));
+  const warningDb = Math.min(90, Math.max(26, safeBase + preset.warningOffset));
+  const breachDb = Math.min(96, Math.max(warningDb + 4, safeBase + preset.breachOffset));
+  return {
+    warningDb,
+    breachDb,
+    graceSeconds: preset.graceSeconds,
+  };
+}
 
 const GIANT_SPECIES_MAX = 3;
 
@@ -580,6 +296,39 @@ export function getRarityProbabilitiesForLevel(level: number): Record<FishRarity
   return { ...getLevelConfig(level).rarityWeights };
 }
 
+export interface FishFleeScoreResult {
+  nextPoints: number;
+  deductedPoints: number;
+  actualLostPoints: number;
+  previousLevel: number;
+  newLevel: number;
+  leveledDown: boolean;
+}
+
+/**
+ * Deducts points of scared-away fish from the current round's aquarium score
+ * (clamped at >= 0) and computes whether the aquarium dropped to a lower depth level.
+ */
+export function computePointsAfterFlee(
+  currentPoints: number,
+  fledSpecies: FishSpecies[],
+): FishFleeScoreResult {
+  const safeCurrent = Math.max(0, Math.floor(currentPoints || 0));
+  const deductedPoints = fledSpecies.reduce((sum, sp) => sum + Math.max(0, sp.points), 0);
+  const nextPoints = Math.max(0, safeCurrent - deductedPoints);
+  const actualLostPoints = safeCurrent - nextPoints;
+  const previousLevel = getAquariumLevelProgress(safeCurrent).current.level;
+  const newLevel = getAquariumLevelProgress(nextPoints).current.level;
+  return {
+    nextPoints,
+    deductedPoints,
+    actualLostPoints,
+    previousLevel,
+    newLevel,
+    leveledDown: newLevel < previousLevel,
+  };
+}
+
 /**
  * Curated shallow starter school matched to the current aquarium level so a fresh tank
  * feels inviting without spoiling high-level legendary species at Lv.1.
@@ -588,11 +337,11 @@ export function createInitialAquariumSpecies(level = 1): FishSpecies[] {
   const clamped = Math.max(1, Math.min(AQUARIUM_LEVELS.length, Math.round(level)));
   const idsByLevel: Record<number, string[]> = {
     1: ['neon-tetra', 'neon-tetra', 'clownfish'],
-    2: ['neon-tetra', 'clownfish', 'blue-tang', 'golden-koi'],
-    3: ['neon-tetra', 'clownfish', 'blue-tang', 'angel-fish', 'moon-jelly'],
-    4: ['neon-tetra', 'blue-tang', 'angel-fish', 'moon-jelly', 'pearl-turtle'],
-    5: ['neon-tetra', 'angel-fish', 'moon-jelly', 'lion-fish', 'pearl-turtle', 'manta-ray'],
-    6: ['neon-tetra', 'angel-fish', 'moon-jelly', 'ribbon-eel', 'pearl-turtle', 'blue-whale'],
+    2: ['neon-tetra', 'clownfish', 'blue-tang'],
+    3: ['neon-tetra', 'clownfish', 'blue-tang', 'golden-koi'],
+    4: ['neon-tetra', 'clownfish', 'blue-tang', 'angel-fish'],
+    5: ['neon-tetra', 'blue-tang', 'angel-fish', 'moon-jelly'],
+    6: ['neon-tetra', 'blue-tang', 'angel-fish', 'moon-jelly', 'pearl-turtle'],
   };
   const ids = idsByLevel[clamped] ?? idsByLevel[1];
   const list: FishSpecies[] = [];
@@ -613,21 +362,24 @@ export function pickSpawnSpeciesForLevel(
   presentSpeciesIds: string[],
   randomFn: () => number = Math.random,
 ): FishSpecies {
+  const clampedLevel = Math.max(1, Math.min(AQUARIUM_LEVELS.length, Math.round(level)));
   const counts = new Map<string, number>();
   for (const id of presentSpeciesIds) {
     counts.set(id, (counts.get(id) ?? 0) + 1);
   }
 
-  const eligible = FISH_SPECIES.filter((sp) => {
+  // Strictly gate species by unlocked Blue Hole depth level (Dave the Diver progression)
+  const depthUnlocked = FISH_SPECIES.filter((sp) => getSpeciesMinLevel(sp) <= clampedLevel);
+  const eligible = depthUnlocked.filter((sp) => {
     const count = counts.get(sp.id) ?? 0;
     if (sp.layer === 'bg' && count >= GIANT_SPECIES_MAX) return false;
     return true;
   });
-  const pool = eligible.length > 0 ? eligible : FISH_SPECIES;
+  const pool = eligible.length > 0 ? eligible : depthUnlocked.length > 0 ? depthUnlocked : FISH_SPECIES;
 
-  const weights = getRarityProbabilitiesForLevel(level);
+  const weights = getRarityProbabilitiesForLevel(clampedLevel);
 
-  // Filter rarity buckets to those that have at least one eligible species
+  // Filter rarity buckets to those with positive weight & at least one eligible species at this level
   const activeBuckets = FISH_RARITY_ORDER.map((rarity) => ({
     rarity,
     weight: weights[rarity] ?? 0,
@@ -649,12 +401,14 @@ export function pickSpawnSpeciesForLevel(
     }
   }
 
-  // Within the rolled rarity tier, gently favor species not currently in the tank
-  // so players discover all 16 species while still forming natural schools.
-  const weightedSpecies = chosenSpeciesList.map((sp) => ({
-    sp,
-    w: (counts.get(sp.id) ?? 0) === 0 ? 1.35 : 1.0,
-  }));
+  // Within the rolled rarity tier, favor absent species (1.55x) & newly unlocked depth zone (1.25x)
+  const weightedSpecies = chosenSpeciesList.map((sp) => {
+    let w = (counts.get(sp.id) ?? 0) === 0 ? 1.55 : 1.0;
+    if (getSpeciesMinLevel(sp) === clampedLevel) {
+      w *= 1.25;
+    }
+    return { sp, w };
+  });
   const speciesTotal = weightedSpecies.reduce((sum, item) => sum + item.w, 0);
   const r2 = Math.min(0.999999, Math.max(0, randomFn())) * speciesTotal;
   let acc2 = 0;
@@ -686,9 +440,11 @@ export interface NoiseFleePlan {
 }
 
 /**
- * Computes a responsive fish fleeing plan from live classroom audio.
- * Strictly honors the user's configured `configuredFleeCount` per noise trigger,
- * while adjusting repeat cooldown smoothly based on noise severity.
+ * Computes a fish fleeing plan strictly honoring the unified `breachDb` (scare/breach threshold)
+ * and the user's configured `configuredFleeCount` (1–20 fish).
+ *
+ * Below `breachDb` (and when not in `breach` status), fish will NEVER be scared away —
+ * eliminating any discrepancy between the user's threshold sliders and actual fleeing behavior.
  */
 export function computeNoiseFleePlan(params: {
   liveDb: number;
@@ -703,53 +459,26 @@ export function computeNoiseFleePlan(params: {
 }): NoiseFleePlan | null {
   const {
     liveDb,
-    baselineDb,
-    warningDb,
     breachDb,
-    dbAboveAmbient,
-    dbSpikeDelta,
     status,
-    sensitivityOffsetDb = 0,
     configuredFleeCount = AQUARIUM_DEFAULT_NOISE_FLEE_COUNT,
   } = params;
 
   const fleeCount = clampNoiseFleeCount(configuredFleeCount);
-  const adjDb = liveDb - sensitivityOffsetDb;
-  const adjAbove = dbAboveAmbient - sensitivityOffsetDb;
-  const adjSpike = dbSpikeDelta - sensitivityOffsetDb * 0.5;
+  const safeBreach = Math.max(30, breachDb);
 
-  // Tier 3: Loud noise / shouting / clapping -> immediate burst trigger with shortest cooldown
-  if (
-    status === 'breach' ||
-    adjDb >= breachDb ||
-    adjAbove >= 17 ||
-    adjSpike >= 9.5
-  ) {
-    return { fleeCount, cooldownSec: 0.8, severity: 'burst' };
+  if (status !== 'breach' && liveDb < safeBreach) {
+    return null;
   }
 
-  // Tier 2: Clear talking / elevated noise -> strong trigger
-  if (
-    status === 'grace-buffer' ||
-    adjDb >= warningDb ||
-    adjAbove >= 10.5 ||
-    adjSpike >= 6.8
-  ) {
-    return { fleeCount, cooldownSec: 1.15, severity: 'strong' };
+  const overDb = Math.max(0, liveDb - safeBreach);
+  if (overDb >= 12) {
+    return { fleeCount, cooldownSec: 0.9, severity: 'burst' };
   }
-
-  // Tier 1: Noticeable talking / tapping above quiet room -> mild trigger
-  const mildThreshold = Math.min(warningDb - 3, baselineDb + 6);
-  if (
-    status === 'warning' ||
-    adjDb >= mildThreshold ||
-    adjAbove >= 5.5 ||
-    adjSpike >= 4.5
-  ) {
-    return { fleeCount, cooldownSec: 1.5, severity: 'mild' };
+  if (overDb >= 5) {
+    return { fleeCount, cooldownSec: 1.2, severity: 'strong' };
   }
-
-  return null;
+  return { fleeCount, cooldownSec: 1.5, severity: 'mild' };
 }
 
 /**
@@ -763,24 +492,19 @@ export function computeNoiseFleeIntervalSec(params: {
   dbSpikeDelta: number;
   status: string;
 }): number | null {
-  const { liveDb, warningDb, breachDb, dbSpikeDelta, status } = params;
-  if (status === 'breach' || liveDb >= breachDb || dbSpikeDelta >= 10) {
-    return 1.35;
+  const { liveDb, breachDb, status } = params;
+  if (status === 'breach' || liveDb >= breachDb + 8) {
+    return 1.2;
   }
-  if (
-    status === 'grace-buffer' ||
-    status === 'warning' ||
-    liveDb >= warningDb ||
-    dbSpikeDelta >= 6.5
-  ) {
-    return 2.4;
+  if (liveDb >= breachDb) {
+    return 1.6;
   }
   return null;
 }
 
 /**
- * Computes real-time acoustic scare intensity in [0, 1] from live decibels,
- * sudden attack spikes (claps/knocks), and QuietEngine breach status.
+ * Computes real-time acoustic scare intensity in [0, 1] strictly aligned with
+ * the unified `warningDb` and `breachDb` thresholds.
  */
 export function computeAcousticScareTarget(params: {
   liveDb: number;
@@ -789,27 +513,17 @@ export function computeAcousticScareTarget(params: {
   dbSpikeDelta: number;
   status: string;
 }): number {
-  const { liveDb, warningDb, breachDb, dbSpikeDelta, status } = params;
-  if (status === 'breach') return 1;
-  let level = 0;
-  if (status === 'grace-buffer') level = Math.max(level, 0.72);
-  if (status === 'warning') level = Math.max(level, 0.34);
-
-  const span = Math.max(4, breachDb - warningDb);
-  if (liveDb >= breachDb) {
-    level = Math.max(level, Math.min(1, 0.85 + (liveDb - breachDb) / 14));
-  } else if (liveDb >= warningDb - 2) {
-    const ratio = (liveDb - (warningDb - 2)) / (span + 2);
-    level = Math.max(level, ratio * 0.76);
+  const { liveDb, warningDb, breachDb, status } = params;
+  if (status === 'breach' || liveDb >= breachDb) {
+    return Math.max(0.85, Math.min(1, 0.85 + Math.max(0, liveDb - breachDb) / 14));
   }
-
-  if (dbSpikeDelta >= 9) {
-    level = Math.max(level, Math.min(1, 0.78 + (dbSpikeDelta - 9) * 0.04));
-  } else if (dbSpikeDelta >= 5) {
-    level = Math.max(level, 0.35 + (dbSpikeDelta - 5) * 0.1);
+  if (status === 'grace-buffer') return 0.72;
+  if (liveDb >= warningDb || status === 'warning') {
+    const span = Math.max(4, breachDb - warningDb);
+    const ratio = Math.max(0, Math.min(1, (liveDb - warningDb) / span));
+    return 0.25 + ratio * 0.45;
   }
-
-  return Math.max(0, Math.min(1, level));
+  return 0;
 }
 
 /**

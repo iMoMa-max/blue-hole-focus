@@ -2,18 +2,20 @@ import {
   AQUARIUM_MAX_FISH,
   clampNoiseFleeCount,
   clampSpawnIntervalSec,
-  DEFAULT_UNLOCKED_FISH_IDS,
   FishSpecies,
   getAquariumLevelProgress,
   getSpeciesById,
 } from './aquarium';
 import {
+  AppWorkMode,
   AquariumSensitivity,
   ClassHonorProfile,
   DEFAULT_SETTINGS,
+  GraphicsQualitySetting,
   QuietSettings,
   SETTINGS_VERSION,
   SessionSummary,
+  SoundAlertMode,
 } from './types';
 
 const SETTINGS_KEY = 'quiet-guard:settings:v1';
@@ -34,8 +36,27 @@ function slimSummary(summary: SessionSummary): SessionSummary {
 }
 
 function sanitizeSensitivity(val: unknown): AquariumSensitivity {
-  if (val === 'high' || val === 'normal' || val === 'gentle') return val;
+  if (val === 'high' || val === 'normal' || val === 'gentle' || val === 'custom') return val;
   return DEFAULT_SETTINGS.aquariumSensitivity;
+}
+
+function sanitizeSoundAlertMode(val: unknown): SoundAlertMode {
+  if (val === 'mute' || val === 'chime' || val === 'woodfish' || val === 'shush') return val;
+  return DEFAULT_SETTINGS.soundAlertMode;
+}
+
+function sanitizeWorkMode(val: unknown): AppWorkMode {
+  if (val === 'quiet' || val === 'focus') return val;
+  return DEFAULT_SETTINGS.workMode;
+}
+
+function sanitizeGraphicsQuality(val: unknown): GraphicsQualitySetting {
+  if (val === 'auto' || val === 'baked-3d' || val === 'realtime-3d' || val === 'lite-2d') {
+    return val;
+  }
+  if (val === 'balanced-3d') return 'baked-3d';
+  if (val === 'high-3d') return 'realtime-3d';
+  return DEFAULT_SETTINGS.graphicsQuality;
 }
 
 export function createDefaultHonorProfile(): ClassHonorProfile {
@@ -46,7 +67,7 @@ export function createDefaultHonorProfile(): ClassHonorProfile {
     completedChallenges: 0,
     aquariumPoints: 0,
     fishCatchCounts: {},
-    unlockedFishIds: [...DEFAULT_UNLOCKED_FISH_IDS],
+    unlockedFishIds: [],
     tankFishIds: null,
     recentSessions: [],
   };
@@ -61,6 +82,8 @@ export function loadSettings(): QuietSettings {
       ...DEFAULT_SETTINGS,
       ...parsed,
       theme: 'zen-aquarium',
+      workMode: sanitizeWorkMode(parsed.workMode),
+      soundAlertMode: sanitizeSoundAlertMode(parsed.soundAlertMode),
       aquariumSpawnIntervalSec: clampSpawnIntervalSec(
         parsed.aquariumSpawnIntervalSec ?? DEFAULT_SETTINGS.aquariumSpawnIntervalSec,
       ),
@@ -68,13 +91,33 @@ export function loadSettings(): QuietSettings {
         parsed.aquariumNoiseFleeCount ?? DEFAULT_SETTINGS.aquariumNoiseFleeCount,
       ),
       aquariumSensitivity: sanitizeSensitivity(parsed.aquariumSensitivity),
+      graphicsQuality: sanitizeGraphicsQuality(parsed.graphicsQuality),
     };
 
-    // Upgrade legacy v1/v2 settings so old gain offsets or non-aquarium themes migrate cleanly.
     const savedVersion = parsed.settingsVersion ?? 1;
     if (savedVersion < SETTINGS_VERSION) {
       if (savedVersion < 2 && (typeof parsed.micGainOffset !== 'number' || parsed.micGainOffset < 92)) {
         merged.micGainOffset = DEFAULT_SETTINGS.micGainOffset;
+      }
+      if (savedVersion < 4) {
+        merged.showLiveWave = false;
+      }
+      if (savedVersion < 5) {
+        if (parsed.aquariumNoiseFleeCount === undefined || parsed.aquariumNoiseFleeCount === 1) {
+          merged.aquariumNoiseFleeCount = DEFAULT_SETTINGS.aquariumNoiseFleeCount;
+        }
+        if (parsed.soundAlertMode === undefined || parsed.soundAlertMode === 'mute') {
+          merged.soundAlertMode = DEFAULT_SETTINGS.soundAlertMode;
+        }
+        if (parsed.alertCooldownSeconds === undefined || parsed.alertCooldownSeconds === 10) {
+          merged.alertCooldownSeconds = DEFAULT_SETTINGS.alertCooldownSeconds;
+        }
+      }
+      if (savedVersion < 6) {
+        const prevQuality = parsed.graphicsQuality as unknown;
+        if (prevQuality === 'high-3d' || prevQuality === 'balanced-3d') {
+          merged.graphicsQuality = 'auto';
+        }
       }
       merged.settingsVersion = SETTINGS_VERSION;
       saveSettings(merged);
@@ -102,13 +145,11 @@ export function loadHonorProfile(): ClassHonorProfile {
     const raw = window.localStorage.getItem(HONOR_KEY);
     if (!raw) return createDefaultHonorProfile();
     const parsed = JSON.parse(raw) as Partial<ClassHonorProfile>;
-    const fishIds = new Set([
-      ...DEFAULT_UNLOCKED_FISH_IDS,
-      ...(Array.isArray(parsed.unlockedFishIds) ? parsed.unlockedFishIds : []),
-    ]);
 
     const rawCounts = parsed.fishCatchCounts;
     const fishCatchCounts: Record<string, number> = {};
+    const fishIds = new Set<string>();
+
     if (rawCounts && typeof rawCounts === 'object') {
       for (const [id, count] of Object.entries(rawCounts)) {
         const num = Math.max(0, Math.floor(Number(count) || 0));
@@ -119,21 +160,28 @@ export function loadHonorProfile(): ClassHonorProfile {
       }
     }
 
-    const tankFishIds = Array.isArray(parsed.tankFishIds)
-      ? parsed.tankFishIds
-          .filter((id): id is string => typeof id === 'string' && Boolean(getSpeciesById(id)))
-          .slice(0, AQUARIUM_MAX_FISH)
-      : null;
+    if (Array.isArray(parsed.unlockedFishIds)) {
+      for (const id of parsed.unlockedFishIds) {
+        if (typeof id === 'string' && getSpeciesById(id)) {
+          // Only keep species explicitly caught if fishCatchCounts already exists,
+          // or preserve legacy unlocked ids when fishCatchCounts was absent.
+          if (!rawCounts || (fishCatchCounts[id] ?? 0) > 0) {
+            fishIds.add(id);
+          }
+        }
+      }
+    }
 
     return {
       totalQuietMinutes: Number(parsed.totalQuietMinutes) || 0,
       totalEnergy: Number(parsed.totalEnergy) || 0,
       totalStars: Number(parsed.totalStars) || 0,
       completedChallenges: Number(parsed.completedChallenges) || 0,
-      aquariumPoints: Math.max(0, Math.floor(Number(parsed.aquariumPoints) || 0)),
+      // Per-round aquarium points always start fresh at 0 per session.
+      aquariumPoints: 0,
       fishCatchCounts,
       unlockedFishIds: [...fishIds],
-      tankFishIds,
+      tankFishIds: null,
       recentSessions: Array.isArray(parsed.recentSessions) ? parsed.recentSessions : [],
     };
   } catch {
@@ -149,27 +197,19 @@ export function saveHonorProfile(profile: ClassHonorProfile): void {
   }
 }
 
-export interface FishArrivalOutcome {
+export interface FishCatalogOutcome {
   updated: ClassHonorProfile;
-  previousLevel: number;
-  newLevel: number;
-  leveledUp: boolean;
   isNewSpecies: boolean;
 }
 
 /**
- * Records a fish swimming into the aquarium: adds its species points, updates Marinca
- * catch counts, unlocks its encyclopedia entry, persists tank residents, and reports
- * whether the aquarium automatically leveled up.
+ * Records a discovered species permanently in the Marinca catalog (`unlockedFishIds`
+ * & `fishCatchCounts`). Per-round aquarium points are tracked separately per session.
  */
-export function recordFishArrivalToHonor(
+export function recordFishCatalogToHonor(
   current: ClassHonorProfile,
   species: FishSpecies,
-  nextTankFishIds: string[],
-): FishArrivalOutcome {
-  const prevLevel = getAquariumLevelProgress(current.aquariumPoints).current.level;
-  const nextPoints = current.aquariumPoints + species.points;
-  const nextLevel = getAquariumLevelProgress(nextPoints).current.level;
+): FishCatalogOutcome {
   const isNewSpecies =
     !current.unlockedFishIds.includes(species.id) &&
     (current.fishCatchCounts[species.id] ?? 0) === 0;
@@ -179,20 +219,60 @@ export function recordFishArrivalToHonor(
     [species.id]: (current.fishCatchCounts[species.id] ?? 0) + 1,
   };
 
-  const mergedFish = new Set([
-    ...DEFAULT_UNLOCKED_FISH_IDS,
-    ...current.unlockedFishIds,
-    species.id,
-  ]);
+  const mergedFish = new Set([...current.unlockedFishIds, species.id]);
 
   const updated: ClassHonorProfile = {
     ...current,
-    aquariumPoints: nextPoints,
     fishCatchCounts: nextCounts,
     unlockedFishIds: [...mergedFish],
-    tankFishIds: nextTankFishIds.slice(0, AQUARIUM_MAX_FISH),
   };
   saveHonorProfile(updated);
+
+  return { updated, isNewSpecies };
+}
+
+/**
+ * Resets ONLY the persistent Marinca fish encyclopedia collection (0/100).
+ */
+export function resetFishCatalogInHonor(
+  current: ClassHonorProfile,
+): ClassHonorProfile {
+  const updated: ClassHonorProfile = {
+    ...current,
+    fishCatchCounts: {},
+    unlockedFishIds: [],
+  };
+  saveHonorProfile(updated);
+  return updated;
+}
+
+export interface FishArrivalOutcome {
+  updated: ClassHonorProfile;
+  previousLevel: number;
+  newLevel: number;
+  leveledUp: boolean;
+  isNewSpecies: boolean;
+}
+
+/**
+ * Computes round level progression + updates persistent Marinca catalog for an arriving fish.
+ */
+export function recordFishArrivalToHonor(
+  current: ClassHonorProfile,
+  species: FishSpecies,
+  nextTankFishIds: string[],
+  currentRoundPoints = current.aquariumPoints,
+): FishArrivalOutcome {
+  const prevLevel = getAquariumLevelProgress(currentRoundPoints).current.level;
+  const nextPoints = currentRoundPoints + species.points;
+  const nextLevel = getAquariumLevelProgress(nextPoints).current.level;
+  const { updated: catalogUpdated, isNewSpecies } = recordFishCatalogToHonor(current, species);
+
+  const updated: ClassHonorProfile = {
+    ...catalogUpdated,
+    aquariumPoints: nextPoints,
+    tankFishIds: nextTankFishIds.slice(0, AQUARIUM_MAX_FISH),
+  };
 
   return {
     updated,
@@ -203,36 +283,18 @@ export function recordFishArrivalToHonor(
   };
 }
 
-export function updateTankFishIdsInHonor(
-  current: ClassHonorProfile,
-  tankFishIds: string[],
-): ClassHonorProfile {
-  const updated: ClassHonorProfile = {
-    ...current,
-    tankFishIds: tankFishIds.slice(0, AQUARIUM_MAX_FISH),
-  };
-  saveHonorProfile(updated);
-  return updated;
-}
-
 export function resetAquariumProgressInHonor(
   current: ClassHonorProfile,
 ): ClassHonorProfile {
-  const updated: ClassHonorProfile = {
-    ...current,
+  return {
+    ...resetFishCatalogInHonor(current),
     aquariumPoints: 0,
-    fishCatchCounts: {},
-    unlockedFishIds: [...DEFAULT_UNLOCKED_FISH_IDS],
     tankFishIds: null,
   };
-  saveHonorProfile(updated);
-  return updated;
 }
 
 /**
  * Archives or updates a session record by its stable session id.
- * Re-saving the same session only applies the delta, so continuing a session
- * after an auto-archived challenge cannot double-count points or stars.
  */
 export function appendSessionToHonor(
   current: ClassHonorProfile,
@@ -247,7 +309,6 @@ export function appendSessionToHonor(
   const challengeDelta = (summary.challengeCompleted ? 1 : 0) - (wasChallengeCounted ? 1 : 0);
 
   const mergedFish = new Set([
-    ...DEFAULT_UNLOCKED_FISH_IDS,
     ...current.unlockedFishIds,
     ...unlockedFishIds,
   ]);

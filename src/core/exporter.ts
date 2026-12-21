@@ -34,7 +34,31 @@ function formatDateTime(ms: number): string {
 
 export function buildSessionCsv(summary: SessionSummary): string {
   const lines: string[] = [];
-  lines.push('静守 · 课堂安静监测统计报告');
+  if (summary.mode === 'focus') {
+    lines.push('蓝洞水族馆 · 专注模式统计报告');
+    lines.push(
+      ['专注名称', '运行模式', '开始时间', '结束时间', '专注时长', '目标达成', '获得能量', '获得星级']
+        .map(escapeCsvCell)
+        .join(','),
+    );
+    lines.push(
+      [
+        summary.className,
+        '专注模式',
+        formatDateTime(summary.startedAt),
+        formatDateTime(summary.endedAt),
+        formatDuration(summary.totalSeconds),
+        summary.challengeCompleted ? '已达成' : '进行中',
+        summary.earnedEnergy,
+        summary.earnedStars,
+      ]
+        .map(escapeCsvCell)
+        .join(','),
+    );
+    return `\uFEFF${lines.join('\r\n')}`;
+  }
+
+  lines.push('蓝洞水族馆 · 教室安静监测统计报告');
   lines.push(['班级名称', '开始时间', '结束时间', '总时长', '安静时长', '安静率(%)', '最长连胜', '超标次数', '平均音量(dB)', '峰值音量(dB)', '综合评级', '获得能量', '获得星级'].map(escapeCsvCell).join(','));
   lines.push(
     [
@@ -84,7 +108,8 @@ export function buildSessionCsv(summary: SessionSummary): string {
 export function downloadSessionCsv(summary: SessionSummary): void {
   const csv = buildSessionCsv(summary);
   const dateTag = formatDateTime(summary.endedAt).replace(/[: ]/g, '-');
-  const filename = `安静课堂报告_${safeFileBase(summary.className)}_${dateTag}.csv`;
+  const prefix = summary.mode === 'focus' ? '专注报告' : '安静课堂报告';
+  const filename = `${prefix}_${safeFileBase(summary.className)}_${dateTag}.csv`;
   const bridge = getNativeBridge();
   if (bridge) {
     void bridge.exportFile(filename, utf8ToBase64(csv));
@@ -130,10 +155,16 @@ export function downloadReportPosterPng(
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, width, height);
 
+  const isFocus = summary.mode === 'focus';
+
   // Header
-  ctx.fillStyle = '#34d399';
+  ctx.fillStyle = isFocus ? '#38bdf8' : '#34d399';
   ctx.font = '600 18px system-ui, -apple-system, sans-serif';
-  ctx.fillText('QUIETGUARD · 静守课堂安静战报', 56, 68);
+  ctx.fillText(
+    isFocus ? 'BLUE HOLE FOCUS · 蓝洞沉浸专注战报' : 'BLUE HOLE QUIET · 蓝洞教室安静战报',
+    56,
+    68,
+  );
 
   ctx.fillStyle = '#f8fafc';
   ctx.font = '700 40px system-ui, -apple-system, sans-serif';
@@ -146,6 +177,104 @@ export function downloadReportPosterPng(
     56,
     154,
   );
+
+  if (isFocus) {
+    // Focus Mode Badge
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(932, 48, 212, 120, 22);
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.09)';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#38bdf8';
+    ctx.stroke();
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '500 16px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('运行模式', 1038, 84);
+
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = '800 38px system-ui, -apple-system, sans-serif';
+    ctx.fillText('专注模式', 1038, 138);
+    ctx.restore();
+
+    const focusMetrics = [
+      { label: '沉浸专注时长', value: formatDuration(summary.totalSeconds), accent: '#38bdf8' },
+      {
+        label: '专注目标状态',
+        value: summary.challengeCompleted ? '已达成' : '自由专注',
+        accent: '#34d399',
+      },
+      { label: '获得专注能量', value: `+${summary.earnedEnergy}`, accent: '#a78bfa' },
+      { label: '获得专注星级', value: `+${summary.earnedStars} ★`, accent: '#fbbf24' },
+    ];
+
+    focusMetrics.forEach((m, i) => {
+      const x = 56 + i * 276;
+      const y = 216;
+      ctx.beginPath();
+      ctx.roundRect(x, y, 256, 130, 18);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
+      ctx.stroke();
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '500 16px system-ui, -apple-system, sans-serif';
+      ctx.fillText(m.label, x + 22, y + 44);
+
+      ctx.fillStyle = m.accent;
+      ctx.font = '700 34px system-ui, -apple-system, sans-serif';
+      ctx.fillText(m.value, x + 22, y + 96);
+    });
+
+    // Serene deep-ocean focus summary banner (no dB chart)
+    ctx.beginPath();
+    ctx.roundRect(56, 386, 1088, 286, 20);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.24)';
+    ctx.stroke();
+
+    ctx.fillStyle = '#e0f2fe';
+    ctx.font = '700 28px system-ui, -apple-system, sans-serif';
+    ctx.fillText('每一次专注，都在悄悄点亮你的深海蓝洞。', 96, 488);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '400 19px system-ui, -apple-system, sans-serif';
+    ctx.fillText(
+      '纯净专注计时模式 · 无需麦克风、不受环境噪音干扰 · 所有鱼群成长来自你的沉浸时光',
+      96,
+      542,
+    );
+
+    ctx.fillStyle = '#64748b';
+    ctx.font = '400 15px system-ui, -apple-system, sans-serif';
+    ctx.fillText(
+      `蓝洞水族馆 · 专注模式  |  专注时长 ${formatDuration(summary.totalSeconds)}  |  获得能量 +${summary.earnedEnergy}`,
+      56,
+      736,
+    );
+
+    const url = canvas.toDataURL('image/png');
+    const dateTag = formatDateTime(summary.endedAt).replace(/[: ]/g, '-');
+    const filename = `专注战报_${safeFileBase(summary.className)}_${dateTag}.png`;
+    const bridge = getNativeBridge();
+    if (bridge) {
+      const base64 = url.replace(/^data:image\/png;base64,/, '');
+      void bridge.exportFile(filename, base64);
+      return;
+    }
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    return;
+  }
 
   // Grade badge
   const gradeColor =

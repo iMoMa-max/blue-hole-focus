@@ -90,14 +90,9 @@ export const StageHero: React.FC<StageHeroProps> = ({
           </strong>
         </div>
         <div className="hero-metric">
-          <span>水族馆积分</span>
+          <span>本局积分</span>
           <strong className="tabular-nums" style={{ color: levelProgress.current.accentColor }}>
-            {levelProgress.totalPoints}
-            {sessionAquariumPoints > 0 && (
-              <small style={{ fontSize: '0.62em', opacity: 0.85, marginLeft: '4px' }}>
-                (+{sessionAquariumPoints})
-              </small>
-            )}
+            {sessionAquariumPoints}
           </strong>
         </div>
         <div className="hero-metric">

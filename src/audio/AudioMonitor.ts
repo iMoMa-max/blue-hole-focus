@@ -43,6 +43,8 @@ export class AudioMonitor {
   private nativeMicActive = false;
   private nativeListenerBound = false;
   private intervalPeakInstantDbfs: number | null = null;
+  private webPeakTimer: number | null = null;
+  private webIntervalPeakDb: number | null = null;
   private latestNativeSample: NativeAudioSample = {
     dbfs: -76,
     instantDbfs: -76,
@@ -148,10 +150,11 @@ export class AudioMonitor {
         return;
       }
       if (!res.ok) {
-        throw new Error(
-          res.error ||
-            'Mac 麦克风权限未打开：请在「系统设置 → 隐私与安全性 → 麦克风」中允许「静守」。',
-        );
+        const defaultPermMsg =
+          bridge.platform === 'ios'
+            ? '请在 iPad/iPhone「设置 → 隐私与安全性 → 麦克风」中允许「蓝洞水族馆」使用麦克风，或切换至「专注模式」。'
+            : '麦克风权限未打开：请在「系统设置 → 隐私与安全性 → 麦克风」中允许「蓝洞水族馆」，或切换至「专注模式」。';
+        throw new Error(res.error || defaultPermMsg);
       }
       this.nativeMicActive = true;
       this.mode = 'mic';
@@ -160,7 +163,7 @@ export class AudioMonitor {
 
     if (!navigator.mediaDevices?.getUserMedia) {
       throw new Error(
-        '当前浏览器环境不支持麦克风采集（请确认使用 localhost 或 HTTPS，或切换为模拟演示模式）。',
+        '当前环境不支持麦克风采集（安静模式需要麦克风，你也可以直接切换至「专注模式」）。',
       );
     }
 
@@ -178,11 +181,11 @@ export class AudioMonitor {
       const errName = firstErr instanceof DOMException ? firstErr.name : '';
       if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
         throw new Error(
-          '浏览器或系统未授予麦克风权限：请在浏览器地址栏左侧点击允许麦克风，并确认 macOS「系统设置 → 隐私与安全性 → 麦克风」已开启当前浏览器。',
+          '未授予麦克风权限：请在系统设置中允许麦克风以使用「安静模式」，或直接切换至「专注模式」。',
         );
       }
       if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
-        throw new Error('未检测到可用麦克风设备，请接入麦克风或使用演示模式。');
+        throw new Error('未检测到可用麦克风设备，请接入麦克风或切换至「专注模式」。');
       }
       if (errName === 'NotReadableError' || errName === 'TrackStartError') {
         throw new Error('麦克风正被其他软件占用或硬件不可用，请检查后重试。');
@@ -248,10 +251,32 @@ export class AudioMonitor {
     this.filterNodes = [hpf1, hpf2, lpf, silentSink];
     this.timeData = new Float32Array(analyser.fftSize);
     this.freqData = new Uint8Array(analyser.frequencyBinCount);
+    this.webIntervalPeakDb = null;
+    if (typeof window !== 'undefined') {
+      this.webPeakTimer = window.setInterval(() => {
+        if (!this.analyser) return;
+        this.analyser.getFloatTimeDomainData(this.timeData);
+        let sumSq = 0;
+        for (let i = 0; i < this.timeData.length; i += 1) {
+          const v = this.timeData[i];
+          sumSq += v * v;
+        }
+        const rms = Math.sqrt(sumSq / this.timeData.length);
+        const db = clampNumber(20 * Math.log10(Math.max(rms, 1e-5)) + this.gainOffset, 10, 108);
+        if (this.webIntervalPeakDb === null || db > this.webIntervalPeakDb) {
+          this.webIntervalPeakDb = db;
+        }
+      }, 25);
+    }
     this.mode = 'mic';
   }
 
   stopMicrophone(): void {
+    if (this.webPeakTimer !== null && typeof window !== 'undefined') {
+      window.clearInterval(this.webPeakTimer);
+      this.webPeakTimer = null;
+    }
+    this.webIntervalPeakDb = null;
     const bridge = getNativeBridge();
     if (bridge && this.nativeMicActive) {
       this.nativeMicActive = false;
@@ -391,11 +416,16 @@ export class AudioMonitor {
     const dbfs = 20 * Math.log10(Math.max(rms, 1e-5));
     const peakDbfs = 20 * Math.log10(Math.max(peakSample, 1e-5));
 
-    const rawDb = clampNumber(dbfs + this.gainOffset, 10, 108);
+    const instantRawDb = clampNumber(dbfs + this.gainOffset, 10, 108);
+    const rawDb =
+      this.webIntervalPeakDb !== null
+        ? Math.max(instantRawDb, this.webIntervalPeakDb)
+        : instantRawDb;
+    this.webIntervalPeakDb = null;
     const peakInstantDb = clampNumber(peakDbfs + this.gainOffset, 10, 110);
 
-    // Fast attack, smooth release EMA to catch sudden noise while keeping readout readable
-    const alpha = rawDb > this.smoothedDb ? 0.36 : 0.16;
+    // Very fast attack (catches brief speech/claps immediately) with gentle release
+    const alpha = rawDb > this.smoothedDb ? 0.72 : 0.22;
     this.smoothedDb = this.smoothedDb + alpha * (rawDb - this.smoothedDb);
 
     const bands = this.extractBands(20);

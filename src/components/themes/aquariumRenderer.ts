@@ -1,92 +1,37 @@
-import { FishSpecies } from '../../core/aquarium';
+import { drawExoticCreature } from './aquariumExoticDrawers';
+import {
+  buildSpineContour,
+  Bubble,
+  drawFinRays,
+  drawGillOperculum,
+  drawRealisticEye,
+  drawScaleIridescence,
+  drawSpeciesPattern,
+  FishEntity,
+  FoodPellet,
+  Shockwave,
+  SiltPuff,
+  SparkParticle,
+  SpineNode,
+  traceSpineBodyPath,
+} from './aquariumPrimitives';
 
-export interface SpineNode {
-  x: number;
-  y: number;
-}
-
-export interface FishEntity {
-  uid: string;
-  species: FishSpecies;
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  facing: number;
-  /** Smooth 3D yaw orientation in [-1, 1] (-1 facing left, +1 facing right). */
-  turnScale?: number;
-  /** Smooth body pitch angle in radians (positive = nose angled gently downward). */
-  pitch?: number;
-  /** Stable per-fish phase seed for independent gentle depth wandering. */
-  driftSeed?: number;
-  phase: number;
-  hideCornerX: number;
-  hideCornerY: number;
-  scaredLevel: number;
-  panicTimer: number;
-  fleeing?: boolean;
-  fleeSide?: -1 | 1;
-  entryGlow?: number;
-  sizeJitter: number;
-  depth: number; // 0 = far bg, 1 = close fg
-  spine: SpineNode[];
-  tentacles?: SpineNode[][];
-}
-
-export interface Bubble {
-  x: number;
-  y: number;
-  r: number;
-  vy: number;
-  wobble: number;
-  isPanic?: boolean;
-  life?: number;
-}
-
-export interface Shockwave {
-  x: number;
-  y: number;
-  r: number;
-  maxR: number;
-  alpha: number;
-  hue: string;
-}
-
-export interface FoodPellet {
-  id: number;
-  x: number;
-  y: number;
-  vy: number;
-  vx: number;
-  eaten: boolean;
-  glow: number;
-}
-
-export interface SparkParticle {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  r: number;
-  alpha: number;
-  color: string;
-}
-
-export interface SiltPuff {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  r: number;
-  alpha: number;
-}
+export type {
+  Bubble,
+  FishEntity,
+  FoodPellet,
+  Shockwave,
+  SiltPuff,
+  SparkParticle,
+  SpineNode,
+};
 
 /**
  * Computes a frame-rate-independent, biologically natural side-view spine curve.
  * Unlike top-down Verlet chains (which cause unrealistic vertical worm-flopping and
  * turning inversions in a side-view tank), bony fish keep a poised, streamlined torso
- * with subtle 3D lateral tail foreshortening while whales and ribbon eels use bounded,
- * species-accurate undulation.
+ * with subtle 3D lateral tail foreshortening while whales, oarfish, and ribbon eels
+ * use bounded, species-accurate undulation.
  */
 export function updateFishSpine(
   fish: FishEntity,
@@ -117,7 +62,7 @@ export function updateFishSpine(
   const upY = -cosP;
 
   const kind = fish.species.kind;
-  const isEel = kind === 'ribbon-eel';
+  const isEel = kind === 'ribbon-eel' || kind === 'oarfish';
   const isWhale = kind === 'whale';
   const fleeBoost = fish.fleeing ? 1.25 : 1.0;
 
@@ -138,18 +83,18 @@ export function updateFishSpine(
 
     let verticalOffset = 0;
     if (isEel) {
-      // Smooth, bounded liquid S-curve for ribbon eels (never compounds across frames)
+      // Smooth, bounded liquid S-curve for eels & oarfish (never compounds across frames)
       const amp =
         Math.min(segSpacing * 0.78, waveAmp * 1.15) *
         (0.12 + 0.88 * Math.pow(t, 1.35)) *
         fleeBoost;
       verticalOffset = Math.sin(fish.phase * 0.72 - i * 0.52) * amp;
     } else if (isWhale) {
-      // Slow, stately vertical fluke wave restricted to rear half of the whale
+      // Slow, stately vertical fluke wave restricted to rear half of whales & dolphins
       const amp = segSpacing * 0.42 * Math.pow(t, 2.2) * fleeBoost;
       verticalOffset = Math.sin(fish.phase * 0.42 - t * 2.1) * amp;
     } else {
-      // Bony fish & sharks: poised torso, ultra-subtle tail micro-flex + gentle pitch follow
+      // Bony fish, tuna, sharks & billfish: poised torso, subtle tail micro-flex + gentle pitch follow
       const tailFlex =
         Math.sin(fish.phase - i * 0.52) *
         Math.min(segSpacing * 0.14, waveAmp * 0.22) *
@@ -164,9 +109,10 @@ export function updateFishSpine(
   }
 
   // Update frame-rate-independent trailing tentacles for jellyfish
-  if (kind === 'jellyfish') {
-    const tentacleCount = 6;
-    const nodesPerTentacle = 8;
+  if (kind === 'jellyfish' && fish.species.traits?.headStyle !== 'comb-jelly') {
+    const isLionsMane = fish.species.traits?.headStyle === 'lions-mane';
+    const tentacleCount = isLionsMane ? 9 : 6;
+    const nodesPerTentacle = isLionsMane ? 9 : 8;
     const tSpacing = segSpacing * 0.9;
     const clampedDt = Math.min(0.05, Math.max(0.004, dt));
     if (!fish.tentacles || fish.tentacles.length !== tentacleCount) {
@@ -180,13 +126,12 @@ export function updateFishSpine(
     }
     for (let k = 0; k < tentacleCount; k += 1) {
       const chain = fish.tentacles[k];
-      const spread = (k / (tentacleCount - 1) - 0.5) * segSpacing * 2.3;
+      const spread = (k / (tentacleCount - 1) - 0.5) * segSpacing * (isLionsMane ? 2.7 : 2.3);
       chain[0].x = fish.x + spread;
       chain[0].y = fish.y + segSpacing * 0.35;
       for (let j = 1; j < chain.length; j += 1) {
         const prev = chain[j - 1];
         const curr = chain[j];
-        // Soft natural buoyancy drift downward + subtle current sway
         curr.y += 42 * clampedDt;
         curr.x += Math.sin(fish.phase * 0.4 - j * 0.5 + k * 0.85) * 11 * clampedDt;
         const dx = curr.x - prev.x;
@@ -199,117 +144,18 @@ export function updateFishSpine(
   }
 }
 
-/** Computes dorsal (always pointing upward in water) and ventral contour points along a curved spine. */
-function buildSpineContour(
-  spine: SpineNode[],
-  facing: number,
-  radiusFn: (t: number) => number,
-): {
-  dorsal: SpineNode[];
-  ventral: SpineNode[];
-  normals: SpineNode[];
-  tangents: SpineNode[];
-} {
-  const n = spine.length;
-  const dorsal: SpineNode[] = [];
-  const ventral: SpineNode[] = [];
-  const normals: SpineNode[] = [];
-  const tangents: SpineNode[] = [];
-  const upSign = facing >= 0 ? -1 : 1;
-
-  for (let i = 0; i < n; i += 1) {
-    const prev = spine[Math.max(0, i - 1)];
-    const next = spine[Math.min(n - 1, i + 1)];
-    let tx = prev.x - next.x; // Points forward toward head
-    let ty = prev.y - next.y;
-    const len = Math.hypot(tx, ty) || 1;
-    tx /= len;
-    ty /= len;
-
-    // Perpendicular vector pointing toward dorsal (top of water)
-    const dx = -ty * upSign;
-    const dy = tx * upSign;
-    const t = i / Math.max(1, n - 1);
-    const r = radiusFn(t);
-
-    tangents.push({ x: tx, y: ty });
-    normals.push({ x: dx, y: dy });
-    dorsal.push({ x: spine[i].x + dx * r, y: spine[i].y + dy * r });
-    ventral.push({ x: spine[i].x - dx * r, y: spine[i].y - dy * r });
-  }
-
-  return { dorsal, ventral, normals, tangents };
-}
-
-/** Traces a closed smooth organic polygon around dorsal & ventral spline rails with rounded nose. */
-function traceSpineBodyPath(
-  ctx: CanvasRenderingContext2D,
-  spine: SpineNode[],
-  dorsal: SpineNode[],
-  ventral: SpineNode[],
-  tangents: SpineNode[],
-  noseExtend: number,
-): void {
-  const n = spine.length;
-  const noseX = spine[0].x + tangents[0].x * noseExtend;
-  const noseY = spine[0].y + tangents[0].y * noseExtend;
-
-  ctx.beginPath();
-  ctx.moveTo(noseX, noseY);
-
-  // Dorsal edge from head to tail
-  for (let i = 0; i < n - 1; i += 1) {
-    const midX = (dorsal[i].x + dorsal[i + 1].x) * 0.5;
-    const midY = (dorsal[i].y + dorsal[i + 1].y) * 0.5;
-    ctx.quadraticCurveTo(dorsal[i].x, dorsal[i].y, midX, midY);
-  }
-  ctx.lineTo(spine[n - 1].x, spine[n - 1].y);
-
-  // Ventral edge from tail back to nose
-  for (let i = n - 1; i > 0; i -= 1) {
-    const midX = (ventral[i].x + ventral[i - 1].x) * 0.5;
-    const midY = (ventral[i].y + ventral[i - 1].y) * 0.5;
-    ctx.quadraticCurveTo(ventral[i].x, ventral[i].y, midX, midY);
-  }
-  ctx.quadraticCurveTo(ventral[0].x, ventral[0].y, noseX, noseY);
-  ctx.closePath();
-}
-
-function drawRealisticEye(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  r: number,
-  scaredLevel: number,
-  irisColor = '#fef08a',
-): void {
-  const eyeR = r * (1 + scaredLevel * 0.25);
-  ctx.fillStyle = irisColor;
-  ctx.beginPath();
-  ctx.arc(x, y, eyeR, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#020617';
-  ctx.beginPath();
-  ctx.arc(x, y, eyeR * (scaredLevel > 0.5 ? 0.52 : 0.65), 0, Math.PI * 2);
-  ctx.fill();
-
-  // Specular highlight catchlight
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-  ctx.beginPath();
-  ctx.arc(x - eyeR * 0.28, y - eyeR * 0.28, Math.max(0.8, eyeR * 0.28), 0, Math.PI * 2);
-  ctx.fill();
-}
-
-/** Renders any of the 16 articulated marine creatures with realistic anatomy & bioluminescence. */
+/** Renders any of the 100 marine species across 32 anatomical archetypes with realistic detail. */
 export function drawArticulatedCreature(
   ctx: CanvasRenderingContext2D,
   fish: FishEntity,
   growthScale: number,
-  _timeSec: number,
+  timeSec: number,
   viewScale: number,
 ): void {
   const { species, spine, facing, scaredLevel, sizeJitter, depth, phase } = fish;
+  const traits = species.traits;
+  const headStyle = traits?.headStyle ?? 'default';
+  const finStyle = traits?.finStyle ?? 'default';
   const depthScale = 0.72 + depth * 0.38;
   const size = species.baseSize * growthScale * viewScale * sizeJitter * depthScale;
   const alpha = (0.68 + depth * 0.32) * (1 - Math.max(0, scaredLevel - 0.6) * 0.14);
@@ -333,417 +179,175 @@ export function drawArticulatedCreature(
     ctx.fill();
   }
 
-  // --- 1) BIOLUMINESCENT JELLYFISH (Verlet trailing tentacles + serene slow bell pulse) ---
-  if (species.kind === 'jellyfish') {
-    const pulse = Math.sin(phase * 0.38);
-    const bellW = size * (0.95 + pulse * 0.075);
-    const bellH = size * (0.72 - pulse * 0.048);
-    const glowColor = species.primaryColor;
-
-    // Verlet tentacles
-    if (fish.tentacles) {
-      for (let k = 0; k < fish.tentacles.length; k += 1) {
-        const chain = fish.tentacles[k];
-        ctx.beginPath();
-        ctx.moveTo(chain[0].x, chain[0].y);
-        for (let j = 1; j < chain.length - 1; j += 1) {
-          const mx = (chain[j].x + chain[j + 1].x) * 0.5;
-          const my = (chain[j].y + chain[j + 1].y) * 0.5;
-          ctx.quadraticCurveTo(chain[j].x, chain[j].y, mx, my);
-        }
-        const last = chain[chain.length - 1];
-        ctx.lineTo(last.x, last.y);
-        ctx.strokeStyle = k % 2 === 0 ? `${species.secondaryColor}aa` : `${glowColor}bb`;
-        ctx.lineWidth = k === 2 || k === 3 ? 2.4 : 1.4;
-        ctx.lineCap = 'round';
-        ctx.stroke();
-
-        // Bioluminescent bead at tentacle tip
-        ctx.fillStyle = species.accentColor;
-        ctx.beginPath();
-        ctx.arc(last.x, last.y, 1.8, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    ctx.translate(fish.x, fish.y);
-    ctx.rotate(Math.max(-0.14, Math.min(0.14, fish.vx * 0.0022)));
-
-    // Outer translucent bell glow
-    ctx.shadowColor = glowColor;
-    ctx.shadowBlur = 18 + scaredLevel * 14;
-    const grad = ctx.createRadialGradient(0, -bellH * 0.3, 2, 0, 0, bellW * 1.1);
-    grad.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
-    grad.addColorStop(0.35, `${species.accentColor}cc`);
-    grad.addColorStop(0.7, `${glowColor}88`);
-    grad.addColorStop(1, `${species.secondaryColor}22`);
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(0, 0, bellW, Math.PI, 0);
-    ctx.bezierCurveTo(bellW, bellH * 0.42, bellW * 0.35, bellH * 0.16, 0, bellH * 0.28);
-    ctx.bezierCurveTo(-bellW * 0.35, bellH * 0.16, -bellW, bellH * 0.42, -bellW, 0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.shadowBlur = 0;
-
-    // 4 internal glowing clover gonads
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.52)';
-    ctx.lineWidth = 1.4;
-    for (let g = -1; g <= 1; g += 2) {
-      ctx.beginPath();
-      ctx.ellipse(g * bellW * 0.26, -bellH * 0.26, bellW * 0.14, bellH * 0.16, g * 0.3, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    // Specular rim highlight
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(0, -bellH * 0.05, bellW * 0.86, Math.PI * 1.15, Math.PI * 1.85);
-    ctx.stroke();
-
+  // Dispatch 15 specialized non-spine / exotic anatomical archetypes first
+  if (drawExoticCreature(ctx, fish, size, timeSec, yawSign, turnWidth, smoothPitch)) {
     ctx.restore();
     return;
   }
 
-  // Smooth 3D horizontal perspective foreshortening during direction turns (never snaps or folds)
+  // Smooth 3D horizontal perspective foreshortening during direction turns
   if (turnWidth < 0.999) {
     ctx.translate(fish.x, fish.y);
     ctx.scale(turnWidth, 1);
     ctx.translate(-fish.x, -fish.y);
   }
 
-  // --- 2) LUMINOUS SEAHORSE (Calm upright hover + delicate dorsal fin flutter) ---
-  if (species.kind === 'seahorse') {
-    const bob = Math.sin(phase * 0.45) * 1.3;
-    const finBuzz = Math.sin(phase * 3.4) * size * 0.055;
-    ctx.translate(fish.x, fish.y + bob);
-    ctx.scale(yawSign, 1);
-    ctx.rotate(Math.max(-0.11, Math.min(0.11, fish.vx * 0.0022)));
-
-    // Rapid fluttering translucent dorsal fin
-    ctx.fillStyle = `${species.accentColor}99`;
-    ctx.beginPath();
-    ctx.moveTo(-size * 0.2, -size * 0.08);
-    ctx.quadraticCurveTo(-size * 0.54, -size * 0.16 + finBuzz, -size * 0.46, size * 0.18 + finBuzz * 0.6);
-    ctx.lineTo(-size * 0.16, size * 0.16);
-    ctx.closePath();
-    ctx.fill();
-
-    // S-curved body + snout + curled prehensile tail
-    const shGrad = ctx.createLinearGradient(0, -size * 0.7, 0, size * 0.85);
-    shGrad.addColorStop(0, species.primaryColor);
-    shGrad.addColorStop(0.55, species.secondaryColor);
-    shGrad.addColorStop(1, species.accentColor);
-    ctx.strokeStyle = shGrad;
-    ctx.lineWidth = size * 0.28;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.shadowColor = species.primaryColor;
-    ctx.shadowBlur = 10;
-    ctx.beginPath();
-    ctx.moveTo(size * 0.44, -size * 0.42); // Snout
-    ctx.lineTo(size * 0.1, -size * 0.46); // Head
-    ctx.bezierCurveTo(-size * 0.12, -size * 0.48, -size * 0.22, -size * 0.12, 0.08 * size, size * 0.14); // Belly
-    ctx.bezierCurveTo(size * 0.12, size * 0.45, -size * 0.24, size * 0.75, 0.02 * size, size * 0.82); // Curled tail
-    ctx.quadraticCurveTo(size * 0.18, size * 0.84, size * 0.14, size * 0.68);
-    ctx.stroke();
-    ctx.shadowBlur = 0;
-
-    // Crown coronet spikes
-    ctx.fillStyle = species.accentColor;
-    ctx.beginPath();
-    ctx.moveTo(-size * 0.05, -size * 0.58);
-    ctx.lineTo(0, -size * 0.76);
-    ctx.lineTo(size * 0.09, -size * 0.56);
-    ctx.fill();
-
-    drawRealisticEye(ctx, size * 0.14, -size * 0.48, Math.max(2, size * 0.11), scaredLevel, '#fef08a');
-    ctx.restore();
-    return;
-  }
-
-  // --- 3) EMERALD SEA TURTLE (Hexagonal scute shell + unhurried serene flipper glide) ---
-  if (species.kind === 'turtle') {
-    const strokePhase = phase * 0.36;
-    const paddle = Math.sin(strokePhase) * 0.28;
-    const angle = Math.max(-0.16, Math.min(0.16, smoothPitch * 0.85));
-    ctx.translate(fish.x, fish.y);
-    ctx.scale(yawSign, 1);
-    ctx.rotate(angle);
-
-    // Back flipper
-    ctx.fillStyle = species.secondaryColor;
-    ctx.save();
-    ctx.translate(-size * 0.48, size * 0.18);
-    ctx.rotate(-paddle * 0.45 + 0.35);
-    ctx.beginPath();
-    ctx.ellipse(-size * 0.14, size * 0.08, size * 0.2, size * 0.09, -0.25, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // Far front flipper
-    ctx.fillStyle = '#059669';
-    ctx.save();
-    ctx.translate(size * 0.22, size * 0.12);
-    ctx.rotate(-paddle * 0.7);
-    ctx.beginPath();
-    ctx.ellipse(0, size * 0.22, size * 0.14, size * 0.34, 0.35, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // Head & neck
-    const headGrad = ctx.createRadialGradient(size * 0.72, -size * 0.08, 2, size * 0.65, 0, size * 0.34);
-    headGrad.addColorStop(0, species.accentColor);
-    headGrad.addColorStop(1, '#059669');
-    ctx.fillStyle = headGrad;
-    ctx.beginPath();
-    ctx.ellipse(size * 0.66, -size * 0.04, size * 0.25, size * 0.15, -0.08, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Sculpted domed carapace shell
-    const shellGrad = ctx.createRadialGradient(-size * 0.14, -size * 0.28, 2, 0, 0, size * 0.78);
-    shellGrad.addColorStop(0, '#a7f3d0');
-    shellGrad.addColorStop(0.45, species.primaryColor);
-    shellGrad.addColorStop(1, species.secondaryColor);
-    ctx.fillStyle = shellGrad;
-    ctx.beginPath();
-    ctx.ellipse(-size * 0.02, 0, size * 0.62, size * 0.42, 0, Math.PI, 0);
-    ctx.quadraticCurveTo(size * 0.6, size * 0.18, 0, size * 0.2);
-    ctx.quadraticCurveTo(-size * 0.62, size * 0.16, -size * 0.64, 0);
-    ctx.closePath();
-    ctx.fill();
-
-    // Hexagonal scute plates
-    ctx.strokeStyle = 'rgba(6, 78, 59, 0.65)';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(-size * 0.4, -size * 0.06);
-    ctx.lineTo(-size * 0.18, -size * 0.26);
-    ctx.lineTo(size * 0.16, -size * 0.26);
-    ctx.lineTo(size * 0.38, -size * 0.06);
-    ctx.lineTo(size * 0.18, size * 0.1);
-    ctx.lineTo(-size * 0.18, size * 0.1);
-    ctx.closePath();
-    ctx.moveTo(-size * 0.18, -size * 0.26);
-    ctx.lineTo(-size * 0.22, size * 0.1);
-    ctx.moveTo(size * 0.16, -size * 0.26);
-    ctx.lineTo(size * 0.18, size * 0.1);
-    ctx.stroke();
-
-    // Near front flipper (rowing hero wing)
-    ctx.fillStyle = species.accentColor;
-    ctx.save();
-    ctx.translate(size * 0.16, size * 0.14);
-    ctx.rotate(paddle);
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.quadraticCurveTo(size * 0.26, size * 0.24, size * 0.04, size * 0.56);
-    ctx.quadraticCurveTo(-size * 0.16, size * 0.34, -size * 0.12, 0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-
-    drawRealisticEye(ctx, size * 0.78, -size * 0.08, Math.max(2, size * 0.065), scaredLevel, '#d1fae5');
-    ctx.restore();
-    return;
-  }
-
-  // --- 4) GIANT MANTA RAY (Hypnotic slow oceanic wing glide + cephalic horns + whip tail) ---
-  if (species.kind === 'manta') {
-    const wave1 = Math.sin(phase * 0.34);
-    const wave2 = Math.sin(phase * 0.34 - 0.9);
-    const pitch = Math.max(-0.16, Math.min(0.16, smoothPitch * 0.85));
-    ctx.translate(fish.x, fish.y);
-    ctx.scale(yawSign, 1);
-    ctx.rotate(pitch);
-
-    // Long slender whip tail
-    ctx.strokeStyle = species.secondaryColor;
-    ctx.lineWidth = Math.max(1.6, size * 0.045);
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-size * 0.45, 0);
-    ctx.quadraticCurveTo(-size * 0.95, wave2 * size * 0.08, -size * 1.55, wave1 * size * 0.11);
-    ctx.stroke();
-
-    // Far wing (upper/back perspective with gentle phase lag)
-    const farWingY = -size * (0.88 + wave2 * 0.14);
-    ctx.fillStyle = species.secondaryColor;
-    ctx.beginPath();
-    ctx.moveTo(size * 0.65, -size * 0.04);
-    ctx.bezierCurveTo(size * 0.32, farWingY * 0.65, -size * 0.08, farWingY, -size * 0.46, -size * 0.08);
-    ctx.closePath();
-    ctx.fill();
-
-    // Near wing & main body with radiant sapphire gradient
-    const nearWingY = size * (0.92 - wave1 * 0.16);
-    const bodyGrad = ctx.createLinearGradient(-size * 0.4, -size * 0.4, size * 0.65, size * 0.6);
-    bodyGrad.addColorStop(0, species.secondaryColor);
-    bodyGrad.addColorStop(0.5, species.primaryColor);
-    bodyGrad.addColorStop(1, species.accentColor);
-    ctx.fillStyle = bodyGrad;
-    ctx.beginPath();
-    ctx.moveTo(size * 0.72, 0);
-    ctx.bezierCurveTo(size * 0.36, nearWingY * 0.62, -size * 0.06, nearWingY, -size * 0.52, size * 0.06);
-    ctx.quadraticCurveTo(-size * 0.1, -size * 0.18, size * 0.72, 0);
-    ctx.closePath();
-    ctx.fill();
-
-    // Cephalic horn fins
-    ctx.fillStyle = species.accentColor;
-    ctx.beginPath();
-    ctx.moveTo(size * 0.66, -size * 0.06);
-    ctx.quadraticCurveTo(size * 0.92, -size * 0.12, size * 0.88, -size * 0.02);
-    ctx.lineTo(size * 0.68, size * 0.02);
-    ctx.fill();
-
-    // Pale glowing ventral markings & dorsal spots
-    ctx.fillStyle = 'rgba(224, 242, 254, 0.38)';
-    ctx.beginPath();
-    ctx.ellipse(size * 0.06, size * 0.14, size * 0.32, size * 0.1, 0.15, 0, Math.PI * 2);
-    ctx.fill();
-    for (let s = 0; s < 5; s += 1) {
-      ctx.beginPath();
-      ctx.arc(-size * 0.12 + s * size * 0.11, -size * 0.04 + (s % 2) * size * 0.08, size * 0.024, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    drawRealisticEye(ctx, size * 0.62, -size * 0.04, Math.max(1.8, size * 0.04), scaredLevel, '#e0f2fe');
-    ctx.restore();
-    return;
-  }
-
-  // --- 5) INFLATABLE PORCUPINE PUFFERFISH (Calm hovering; puffs up & pops spines on noise!) ---
-  if (species.kind === 'pufferfish') {
-    const puff = Math.min(1, scaredLevel * 1.45);
-    const bodyRx = size * (0.58 + puff * 0.42);
-    const bodyRy = size * (0.44 + puff * 0.52);
-    const tailSweep = 0.88 + 0.12 * Math.cos(phase * 0.9);
-    const wag = Math.sin(phase * 0.9) * size * 0.05;
-    ctx.translate(fish.x, fish.y);
-    ctx.scale(yawSign, 1);
-    ctx.rotate(smoothPitch * 0.55);
-
-    // Tail fin (gentle 3D foreshortened scull)
-    ctx.fillStyle = `${species.primaryColor}cc`;
-    ctx.beginPath();
-    ctx.moveTo(-bodyRx * 0.82, 0);
-    ctx.lineTo(-bodyRx * (0.82 + 0.44 * tailSweep), -bodyRy * 0.34 + wag);
-    ctx.lineTo(-bodyRx * (0.82 + 0.44 * tailSweep), bodyRy * 0.34 + wag);
-    ctx.closePath();
-    ctx.fill();
-
-    // Spines pop out dynamically when startled!
-    if (puff > 0.12) {
-      const spineCount = 20;
-      const spikeLen = size * 0.28 * puff;
-      ctx.strokeStyle = '#fef3c7';
-      ctx.lineWidth = 1.8;
-      for (let i = 0; i < spineCount; i += 1) {
-        const a = (i / spineCount) * Math.PI * 2;
-        const sx = Math.cos(a) * bodyRx * 0.94;
-        const sy = Math.sin(a) * bodyRy * 0.94;
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.lineTo(sx + Math.cos(a) * spikeLen, sy + Math.sin(a) * spikeLen);
-        ctx.stroke();
-      }
-    }
-
-    // Plump two-tone body
-    const pGrad = ctx.createRadialGradient(bodyRx * 0.15, -bodyRy * 0.3, 2, 0, 0, Math.max(bodyRx, bodyRy) * 1.1);
-    pGrad.addColorStop(0, '#fef08a');
-    pGrad.addColorStop(0.55, species.primaryColor);
-    pGrad.addColorStop(1, '#d97706');
-    ctx.fillStyle = pGrad;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, bodyRx, bodyRy, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Cream belly
-    ctx.fillStyle = species.secondaryColor;
-    ctx.beginPath();
-    ctx.ellipse(0, bodyRy * 0.32, bodyRx * 0.84, bodyRy * 0.56, 0, 0, Math.PI);
-    ctx.fill();
-
-    // Cute leopard spots on back
-    ctx.fillStyle = 'rgba(146, 64, 14, 0.42)';
-    [
-      [-0.35, -0.35, 0.1],
-      [-0.08, -0.46, 0.11],
-      [0.2, -0.36, 0.09],
-      [-0.22, -0.14, 0.08],
-    ].forEach(([dx, dy, sr]) => {
-      ctx.beginPath();
-      ctx.arc(dx * bodyRx, dy * bodyRy, sr * size, 0, Math.PI * 2);
-      ctx.fill();
-    });
-
-    // Calm sculling pectoral fin
-    const pFin = Math.sin(phase * 1.15) * 0.22;
-    ctx.fillStyle = 'rgba(254, 249, 195, 0.72)';
-    ctx.save();
-    ctx.translate(bodyRx * 0.04, bodyRy * 0.1);
-    ctx.rotate(pFin);
-    ctx.beginPath();
-    ctx.ellipse(-size * 0.08, 0, size * 0.18, size * 0.12, -0.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    drawRealisticEye(ctx, bodyRx * 0.52, -bodyRy * 0.2, Math.max(2.6, size * 0.14), scaredLevel, '#ffffff');
-    ctx.restore();
-    return;
-  }
-
-  // =========================================================================
-  // ARTICULATED MULTI-SEGMENT SPINE CREATURES (TRUE CURVING SWIM BIOMECHANICS)
-  // =========================================================================
   if (spine.length < 4) {
     ctx.restore();
     return;
   }
 
-  // --- 6) BLUE RIBBON EEL (18-segment sinuous liquid-neon ribbon!) ---
-  if (species.kind === 'ribbon-eel') {
-    const { dorsal, ventral, normals, tangents } = buildSpineContour(spine, yawSign, (t) =>
-      size * 0.22 * (1 - t * 0.72),
-    );
+  const n = spine.length;
 
-    // Golden translucent dorsal ribbon fin along entire spine
+  // =========================================================================
+  // 1) RIBBON EEL / MORAY EEL / PELICAN GULPER EEL
+  // =========================================================================
+  if (species.kind === 'ribbon-eel') {
+    const isMoray = headStyle === 'moray';
+    const isGulper = headStyle === 'gulper';
+    const bodyWidth = isMoray ? 0.28 : isGulper ? 0.16 : 0.22;
+    const contour = buildSpineContour(spine, yawSign, (t) => {
+      if (isGulper && t < 0.18) return size * (0.34 - t * 0.95);
+      return size * bodyWidth * (1 - t * (isGulper ? 0.85 : 0.7));
+    });
+    const { dorsal, ventral, normals, tangents } = contour;
+
+    // Continuous dorsal ribbon fin crest
+    if (!isGulper) {
+      ctx.beginPath();
+      ctx.moveTo(dorsal[0].x, dorsal[0].y);
+      for (let i = 1; i < dorsal.length; i += 1) {
+        const wave = Math.sin(phase * 0.85 - i * 0.45) * size * 0.05;
+        const finH = size * ((isMoray ? 0.18 : 0.26) - (i / dorsal.length) * 0.12) + wave;
+        ctx.lineTo(dorsal[i].x + normals[i].x * finH, dorsal[i].y + normals[i].y * finH);
+      }
+      for (let i = dorsal.length - 1; i >= 0; i -= 1) {
+        ctx.lineTo(dorsal[i].x, dorsal[i].y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = isMoray ? `${species.accentColor}99` : 'rgba(250, 204, 21, 0.78)';
+      ctx.fill();
+    }
+
+    traceSpineBodyPath(ctx, spine, dorsal, ventral, tangents, size * (isGulper ? 0.55 : 0.3));
+    const eelGrad = ctx.createLinearGradient(spine[0].x, spine[0].y, spine[n - 1].x, spine[n - 1].y);
+    eelGrad.addColorStop(0, species.primaryColor);
+    eelGrad.addColorStop(0.55, species.primaryColor);
+    eelGrad.addColorStop(1, species.secondaryColor);
+    if (traits?.bioluminescent) {
+      ctx.shadowColor = species.primaryColor;
+      ctx.shadowBlur = 11;
+    }
+    ctx.fillStyle = eelGrad;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Clipped moray markings
+    if (traits?.pattern) {
+      ctx.save();
+      ctx.clip();
+      drawSpeciesPattern(ctx, species, spine, contour, size, bodyWidth);
+      ctx.restore();
+    }
+
+    // Pelican eel dramatic oversized jaw pouch + glowing rose tail-tip photophore!
+    if (isGulper) {
+      const head = spine[0];
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.moveTo(head.x + tangents[0].x * size * 0.55, head.y + tangents[0].y * size * 0.55);
+      ctx.quadraticCurveTo(
+        head.x + tangents[0].x * size * 0.18 - normals[0].x * size * 0.56,
+        head.y + tangents[0].y * size * 0.18 - normals[0].y * size * 0.56,
+        spine[2].x - normals[2].x * size * 0.18,
+        spine[2].y - normals[2].y * size * 0.18,
+      );
+      ctx.lineTo(head.x, head.y);
+      ctx.closePath();
+      ctx.fill();
+
+      const tailEnd = spine[n - 1];
+      ctx.shadowColor = '#f43f5e';
+      ctx.shadowBlur = 14;
+      ctx.fillStyle = '#fb7185';
+      ctx.beginPath();
+      ctx.arc(tailEnd.x, tailEnd.y, Math.max(2.5, size * 0.11), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+
+    const head = spine[0];
+    drawRealisticEye(
+      ctx,
+      head.x + tangents[0].x * size * (isGulper ? 0.34 : 0.1) + normals[0].x * size * 0.08,
+      head.y + tangents[0].y * size * (isGulper ? 0.34 : 0.1) + normals[0].y * size * 0.08,
+      Math.max(1.8, size * 0.08),
+      scaredLevel,
+      traits?.eyeColor ?? '#fef08a',
+    );
+    ctx.restore();
+    return;
+  }
+
+  // =========================================================================
+  // 2) GIANT OARFISH (Mirror-silver dragon ribbon + crimson crown plumes!)
+  // =========================================================================
+  if (species.kind === 'oarfish') {
+    const contour = buildSpineContour(spine, yawSign, (t) => size * 0.24 * (1 - t * 0.74));
+    const { dorsal, ventral, normals, tangents } = contour;
+
+    // Flowing blazing crimson dorsal ribbon fin along entire dragon body
     ctx.beginPath();
     ctx.moveTo(dorsal[0].x, dorsal[0].y);
     for (let i = 1; i < dorsal.length; i += 1) {
-      const wave = Math.sin(phase * 0.85 - i * 0.45) * size * 0.055;
-      const finH = size * (0.26 - (i / dorsal.length) * 0.14) + wave;
+      const wave = Math.sin(phase * 0.85 - i * 0.42) * size * 0.06;
+      const finH = size * (0.28 - (i / dorsal.length) * 0.16) + wave;
       ctx.lineTo(dorsal[i].x + normals[i].x * finH, dorsal[i].y + normals[i].y * finH);
     }
     for (let i = dorsal.length - 1; i >= 0; i -= 1) {
       ctx.lineTo(dorsal[i].x, dorsal[i].y);
     }
     ctx.closePath();
-    ctx.fillStyle = 'rgba(250, 204, 21, 0.76)';
+    ctx.fillStyle = 'rgba(239, 68, 68, 0.84)';
     ctx.fill();
 
-    // Glowing cobalt-cyan sinuous body
-    traceSpineBodyPath(ctx, spine, dorsal, ventral, tangents, size * 0.28);
-    const eelGrad = ctx.createLinearGradient(spine[0].x, spine[0].y, spine[spine.length - 1].x, spine[spine.length - 1].y);
-    eelGrad.addColorStop(0, '#38bdf8');
-    eelGrad.addColorStop(0.5, species.primaryColor);
-    eelGrad.addColorStop(1, species.secondaryColor);
-    ctx.shadowColor = '#38bdf8';
-    ctx.shadowBlur = 12;
-    ctx.fillStyle = eelGrad;
-    ctx.fill();
-    ctx.shadowBlur = 0;
+    // Iconic blazing scarlet royal crown plumes atop head!
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = Math.max(1.8, size * 0.068);
+    ctx.lineCap = 'round';
+    for (let p = 0; p < 4; p += 1) {
+      const sway = Math.sin(phase * 0.8 - p * 0.4) * size * 0.08;
+      const len = size * (0.72 - p * 0.11);
+      ctx.beginPath();
+      ctx.moveTo(dorsal[0].x - tangents[0].x * p * size * 0.04, dorsal[0].y - tangents[0].y * p * size * 0.04);
+      ctx.quadraticCurveTo(
+        dorsal[0].x + normals[0].x * len * 0.65 - tangents[0].x * len * 0.2,
+        dorsal[0].y + normals[0].y * len * 0.65 - tangents[0].y * len * 0.2,
+        dorsal[0].x + normals[0].x * len - tangents[0].x * (len * 0.55) + sway,
+        dorsal[0].y + normals[0].y * len - tangents[0].y * (len * 0.55) + sway,
+      );
+      ctx.stroke();
+    }
 
-    // Yellow nose flair & eye
-    const head = spine[0];
+    // Mirror-silver iridescent serpent torso
+    traceSpineBodyPath(ctx, spine, dorsal, ventral, tangents, size * 0.26);
+    const oarGrad = ctx.createLinearGradient(dorsal[2].x, dorsal[2].y, ventral[2].x, ventral[2].y);
+    oarGrad.addColorStop(0, '#f8fafc');
+    oarGrad.addColorStop(0.5, '#cbd5e1');
+    oarGrad.addColorStop(1, '#64748b');
+    ctx.fillStyle = oarGrad;
+    ctx.fill();
+
+    ctx.save();
+    ctx.clip();
+    drawScaleIridescence(ctx, spine, normals, tangents, size, 0.24, 1.0);
+    ctx.restore();
+
     drawRealisticEye(
       ctx,
-      head.x + tangents[0].x * size * 0.08 + normals[0].x * size * 0.07,
-      head.y + tangents[0].y * size * 0.08 + normals[0].y * size * 0.07,
-      Math.max(1.8, size * 0.08),
+      spine[0].x + tangents[0].x * size * 0.08 + normals[0].x * size * 0.06,
+      spine[0].y + tangents[0].y * size * 0.08 + normals[0].y * size * 0.06,
+      Math.max(2, size * 0.085),
       scaredLevel,
       '#fef08a',
     );
@@ -751,131 +355,208 @@ export function drawArticulatedCreature(
     return;
   }
 
-  // --- 7) ABYSSAL BLUE WHALE (14-segment gentle giant with throat pleats & plankton glow) ---
+  // =========================================================================
+  // 3) CETACEAN FAMILY (Blue Whale, Humpback, Orca, Beluga, Narwhal, Dolphin)
+  // =========================================================================
   if (species.kind === 'whale') {
-    const { dorsal, ventral, normals, tangents } = buildSpineContour(spine, yawSign, (t) => {
-      if (t < 0.25) return size * (0.28 + Math.sin((t / 0.25) * Math.PI * 0.5) * 0.2);
+    const isOrca = headStyle === 'orca';
+    const isHumpback = headStyle === 'humpback';
+    const isBeluga = headStyle === 'melon';
+    const isNarwhal = headStyle === 'tusk';
+    const isDolphin = headStyle === 'dolphin';
+
+    const contour = buildSpineContour(spine, yawSign, (t) => {
+      if (isDolphin) {
+        if (t < 0.2) return size * (0.14 + Math.sin((t / 0.2) * Math.PI * 0.5) * 0.19);
+        return size * 0.33 * Math.pow(1 - (t - 0.2) / 0.86, 1.2);
+      }
+      if (t < 0.25) return size * (0.28 + Math.sin((t / 0.25) * Math.PI * 0.5) * (isBeluga ? 0.22 : 0.2));
       return size * 0.48 * Math.pow(1 - (t - 0.25) / 0.82, 1.15);
     });
+    const { dorsal, ventral, normals, tangents } = contour;
 
-    const tail = spine[spine.length - 1];
-    const tailT = tangents[spine.length - 1];
-    const tailN = normals[spine.length - 1];
+    const tail = spine[n - 1];
+    const tailT = tangents[n - 1];
+    const tailN = normals[n - 1];
 
-    // Majestic whale tail flukes (slow stately vertical stroke)
+    // Majestic horizontal whale tail flukes
     const flukeSway = Math.sin(phase * 0.42 - 1.9) * size * 0.08;
-    ctx.fillStyle = species.secondaryColor;
+    ctx.fillStyle = isBeluga ? '#e2e8f0' : species.secondaryColor;
     ctx.beginPath();
     ctx.moveTo(tail.x, tail.y);
     ctx.quadraticCurveTo(
-      tail.x - tailT.x * size * 0.35 + tailN.x * (size * 0.48 + flukeSway),
-      tail.y - tailT.y * size * 0.35 + tailN.y * (size * 0.48 + flukeSway),
-      tail.x - tailT.x * size * 0.58 + tailN.x * (size * 0.55 + flukeSway),
-      tail.y - tailT.y * size * 0.58 + tailN.y * (size * 0.55 + flukeSway),
+      tail.x - tailT.x * size * 0.35 + tailN.x * (size * 0.46 + flukeSway),
+      tail.y - tailT.y * size * 0.35 + tailN.y * (size * 0.46 + flukeSway),
+      tail.x - tailT.x * size * 0.56 + tailN.x * (size * 0.54 + flukeSway),
+      tail.y - tailT.y * size * 0.56 + tailN.y * (size * 0.54 + flukeSway),
     );
-    ctx.lineTo(tail.x - tailT.x * size * 0.28, tail.y - tailT.y * size * 0.28);
+    ctx.lineTo(tail.x - tailT.x * size * 0.26, tail.y - tailT.y * size * 0.26);
     ctx.quadraticCurveTo(
-      tail.x - tailT.x * size * 0.35 - tailN.x * (size * 0.45 - flukeSway),
-      tail.y - tailT.y * size * 0.35 - tailN.y * (size * 0.45 - flukeSway),
-      tail.x - tailT.x * size * 0.56 - tailN.x * (size * 0.5 - flukeSway),
-      tail.y - tailT.y * size * 0.56 - tailN.y * (size * 0.5 - flukeSway),
+      tail.x - tailT.x * size * 0.35 - tailN.x * (size * 0.44 - flukeSway),
+      tail.y - tailT.y * size * 0.35 - tailN.y * (size * 0.44 - flukeSway),
+      tail.x - tailT.x * size * 0.54 - tailN.x * (size * 0.49 - flukeSway),
+      tail.y - tailT.y * size * 0.54 - tailN.y * (size * 0.49 - flukeSway),
     );
     ctx.closePath();
     ctx.fill();
 
-    // Sculpted blue whale body
-    traceSpineBodyPath(ctx, spine, dorsal, ventral, tangents, size * 0.42);
-    const whaleGrad = ctx.createLinearGradient(
-      dorsal[2].x,
-      dorsal[2].y,
-      ventral[2].x,
-      ventral[2].y,
-    );
+    // Tall sword dorsal fin for Orca, falcate dorsal fin for Dolphin
+    if (isOrca || isDolphin) {
+      const dIdx = Math.min(4, n - 4);
+      const dH = isOrca ? size * 0.84 : size * 0.46;
+      ctx.fillStyle = isOrca ? '#020617' : species.secondaryColor;
+      ctx.beginPath();
+      ctx.moveTo(dorsal[dIdx - 1].x, dorsal[dIdx - 1].y);
+      ctx.quadraticCurveTo(
+        dorsal[dIdx].x - tangents[dIdx].x * size * 0.1 + normals[dIdx].x * dH,
+        dorsal[dIdx].y - tangents[dIdx].y * size * 0.1 + normals[dIdx].y * dH,
+        dorsal[dIdx + 1].x - tangents[dIdx + 1].x * size * 0.18 + normals[dIdx + 1].x * (dH * 0.45),
+        dorsal[dIdx + 1].y - tangents[dIdx + 1].y * size * 0.18 + normals[dIdx + 1].y * (dH * 0.45),
+      );
+      ctx.lineTo(dorsal[dIdx + 2].x, dorsal[dIdx + 2].y);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Narwhal iconic spiraled ivory unicorn tusk!
+    if (isNarwhal) {
+      const tuskStartX = spine[0].x + tangents[0].x * size * 0.34;
+      const tuskStartY = spine[0].y + tangents[0].y * size * 0.34;
+      const tuskEndX = tuskStartX + tangents[0].x * size * 1.15;
+      const tuskEndY = tuskStartY + tangents[0].y * size * 1.15;
+      ctx.strokeStyle = '#fef9c3';
+      ctx.lineWidth = Math.max(2.2, size * 0.07);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(tuskStartX, tuskStartY);
+      ctx.lineTo(tuskEndX, tuskEndY);
+      ctx.stroke();
+
+      // Subtle spiral grooves on ivory tusk
+      ctx.strokeStyle = 'rgba(180, 83, 9, 0.42)';
+      ctx.lineWidth = 1;
+      for (let g = 1; g <= 5; g += 1) {
+        const f = g / 6;
+        const gx = tuskStartX + (tuskEndX - tuskStartX) * f;
+        const gy = tuskStartY + (tuskEndY - tuskStartY) * f;
+        ctx.beginPath();
+        ctx.moveTo(gx + normals[0].x * size * 0.03, gy + normals[0].y * size * 0.03);
+        ctx.lineTo(gx - normals[0].x * size * 0.03 - tangents[0].x * size * 0.05, gy - normals[0].y * size * 0.03 - tangents[0].y * size * 0.05);
+        ctx.stroke();
+      }
+    }
+
+    // Main cetacean body
+    traceSpineBodyPath(ctx, spine, dorsal, ventral, tangents, size * (isDolphin ? 0.52 : 0.42));
+    const whaleGrad = ctx.createLinearGradient(dorsal[2].x, dorsal[2].y, ventral[2].x, ventral[2].y);
     whaleGrad.addColorStop(0, species.primaryColor);
-    whaleGrad.addColorStop(0.55, '#1d6fa5');
-    whaleGrad.addColorStop(1, species.secondaryColor);
+    whaleGrad.addColorStop(0.55, isBeluga ? '#f1f5f9' : species.secondaryColor);
+    whaleGrad.addColorStop(1, traits?.bellyColor ?? species.secondaryColor);
     ctx.fillStyle = whaleGrad;
     ctx.fill();
 
-    // Pale ventral throat grooves
-    ctx.strokeStyle = 'rgba(186, 230, 253, 0.34)';
-    ctx.lineWidth = 1.4;
-    for (let g = 0; g < 3; g += 1) {
-      ctx.beginPath();
-      for (let i = 0; i < 6; i += 1) {
-        const px = spine[i].x - normals[i].x * size * (0.2 + g * 0.07);
-        const py = spine[i].y - normals[i].y * size * (0.2 + g * 0.07);
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.stroke();
-    }
+    ctx.save();
+    ctx.clip();
+    drawSpeciesPattern(ctx, species, spine, contour, size, isDolphin ? 0.33 : 0.48);
+    drawScaleIridescence(ctx, spine, normals, tangents, size, 0.42, 0.45);
+    ctx.restore();
 
-    // Sweeping pectoral flipper
-    const pec = spine[3];
-    ctx.fillStyle = species.accentColor;
-    ctx.beginPath();
-    ctx.moveTo(pec.x - normals[3].x * size * 0.22, pec.y - normals[3].y * size * 0.22);
-    ctx.quadraticCurveTo(
-      pec.x - tangents[3].x * size * 0.12 - normals[3].x * size * 0.72,
-      pec.y - tangents[3].y * size * 0.12 - normals[3].y * size * 0.72,
-      pec.x - tangents[3].x * size * 0.52 - normals[3].x * size * 0.56,
-      pec.y - tangents[3].y * size * 0.52 - normals[3].y * size * 0.56,
-    );
-    ctx.quadraticCurveTo(
-      pec.x - tangents[3].x * size * 0.34 - normals[3].x * size * 0.2,
-      pec.y - tangents[3].y * size * 0.34 - normals[3].y * size * 0.2,
-      pec.x - normals[3].x * size * 0.22,
-      pec.y - normals[3].y * size * 0.22,
-    );
-    ctx.fill();
-
-    // Gentle glowing constellation speckles on whale back
-    ctx.fillStyle = 'rgba(224, 242, 254, 0.65)';
-    for (let i = 2; i < 9; i += 2) {
+    // Beluga bulbous smiling melon forehead
+    if (isBeluga) {
+      ctx.fillStyle = '#ffffff';
       ctx.beginPath();
       ctx.arc(
-        spine[i].x + normals[i].x * size * 0.18,
-        spine[i].y + normals[i].y * size * 0.18,
-        Math.max(1.2, size * 0.025),
+        spine[0].x + tangents[0].x * size * 0.26 + normals[0].x * size * 0.08,
+        spine[0].y + tangents[0].y * size * 0.26 + normals[0].y * size * 0.08,
+        size * 0.24,
         0,
         Math.PI * 2,
       );
       ctx.fill();
     }
 
+    // Ventral throat pleats for Baleen Whales (Blue Whale & Humpback)
+    if (!isOrca && !isBeluga && !isNarwhal && !isDolphin) {
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.34)';
+      ctx.lineWidth = 1.4;
+      for (let g = 0; g < 3; g += 1) {
+        ctx.beginPath();
+        for (let i = 0; i < 6; i += 1) {
+          const px = spine[i].x - normals[i].x * size * (0.2 + g * 0.07);
+          const py = spine[i].y - normals[i].y * size * (0.2 + g * 0.07);
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+    }
+
+    // Pectoral flipper (dramatically long white-edged wing for Humpback!)
+    const pec = spine[3];
+    const pecReach = isHumpback ? 1.15 : isDolphin ? 0.54 : 0.72;
+    ctx.fillStyle = isOrca ? '#020617' : isHumpback ? '#e0f2fe' : species.accentColor;
+    ctx.beginPath();
+    ctx.moveTo(pec.x - normals[3].x * size * 0.2, pec.y - normals[3].y * size * 0.2);
+    ctx.quadraticCurveTo(
+      pec.x - tangents[3].x * size * 0.14 - normals[3].x * size * pecReach,
+      pec.y - tangents[3].y * size * 0.14 - normals[3].y * size * pecReach,
+      pec.x - tangents[3].x * size * (isHumpback ? 0.78 : 0.5) - normals[3].x * size * (pecReach * 0.78),
+      pec.y - tangents[3].y * size * (isHumpback ? 0.78 : 0.5) - normals[3].y * size * (pecReach * 0.78),
+    );
+    ctx.quadraticCurveTo(
+      pec.x - tangents[3].x * size * 0.34 - normals[3].x * size * 0.2,
+      pec.y - tangents[3].y * size * 0.34 - normals[3].y * size * 0.2,
+      pec.x - normals[3].x * size * 0.2,
+      pec.y - normals[3].y * size * 0.2,
+    );
+    ctx.fill();
+
     drawRealisticEye(
       ctx,
-      spine[1].x + tangents[1].x * size * 0.16 - normals[1].x * size * 0.04,
-      spine[1].y + tangents[1].y * size * 0.16 - normals[1].y * size * 0.04,
-      Math.max(2.2, size * 0.045),
+      spine[1].x + tangents[1].x * size * 0.18 - normals[1].x * size * 0.03,
+      spine[1].y + tangents[1].y * size * 0.18 - normals[1].y * size * 0.03,
+      Math.max(2.1, size * 0.048),
       scaredLevel,
-      '#bae6fd',
+      traits?.eyeColor ?? '#bae6fd',
     );
     ctx.restore();
     return;
   }
 
-  // --- 8) SCALLOPED HAMMERHEAD SHARK (12-segment sleek metallic predator!) ---
+  // =========================================================================
+  // 4) SHARK & SAWFISH FAMILY (Hammerhead, Great White, Whale Shark, Thresher,
+  //    Tiger, Blacktip, Leopard, Sawfish)
+  // =========================================================================
   if (species.kind === 'shark') {
-    const { dorsal, ventral, normals, tangents } = buildSpineContour(spine, yawSign, (t) => {
-      if (t < 0.22) return size * (0.14 + (t / 0.22) * 0.16);
-      return size * 0.3 * Math.pow(1 - (t - 0.22) / 0.85, 1.25);
+    const isHammer = headStyle === 'hammer';
+    const isGreatWhite = headStyle === 'great-white';
+    const isWhaleShark = headStyle === 'whale-shark';
+    const isThresher = headStyle === 'thresher';
+    const isSaw = headStyle === 'saw';
+    const isBlacktip = finStyle === 'blacktip';
+    const isWhipTail = finStyle === 'whip-tail' || isThresher;
+
+    const girth = isWhaleShark ? 0.38 : isGreatWhite ? 0.34 : 0.3;
+    const contour = buildSpineContour(spine, yawSign, (t) => {
+      if (t < 0.22) return size * ((isWhaleShark ? 0.24 : 0.14) + (t / 0.22) * (girth - 0.14));
+      return size * girth * Math.pow(1 - (t - 0.22) / 0.85, 1.25);
     });
+    const { dorsal, ventral, normals, tangents } = contour;
 
-    const tail = spine[spine.length - 1];
-    const tailT = tangents[spine.length - 1];
-    const tailN = normals[spine.length - 1];
+    const tail = spine[n - 1];
+    const tailT = tangents[n - 1];
+    const tailN = normals[n - 1];
 
-    // Iconic tall dorsal fin
+    // Tall triangular shark dorsal fin
     const dAnchor = spine[3];
     const dNext = spine[5];
+    const dHeight = isGreatWhite ? 0.8 : 0.72;
     ctx.fillStyle = species.secondaryColor;
     ctx.beginPath();
     ctx.moveTo(dorsal[3].x, dorsal[3].y);
     ctx.quadraticCurveTo(
-      dAnchor.x - tangents[3].x * size * 0.14 + normals[3].x * size * 0.72,
-      dAnchor.y - tangents[3].y * size * 0.14 + normals[3].y * size * 0.72,
+      dAnchor.x - tangents[3].x * size * 0.14 + normals[3].x * size * dHeight,
+      dAnchor.y - tangents[3].y * size * 0.14 + normals[3].y * size * dHeight,
       dNext.x - tangents[5].x * size * 0.16 + normals[5].x * size * 0.14,
       dNext.y - tangents[5].y * size * 0.16 + normals[5].y * size * 0.14,
     );
@@ -883,8 +564,22 @@ export function drawArticulatedCreature(
     ctx.closePath();
     ctx.fill();
 
-    // Swept pectoral fin
-    ctx.fillStyle = '#475569';
+    if (isBlacktip) {
+      // Ink-black dorsal tip accent
+      ctx.fillStyle = '#020617';
+      ctx.beginPath();
+      ctx.arc(
+        dAnchor.x - tangents[3].x * size * 0.11 + normals[3].x * size * (dHeight * 0.78),
+        dAnchor.y - tangents[3].y * size * 0.11 + normals[3].y * size * (dHeight * 0.78),
+        size * 0.11,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+    }
+
+    // Swept pectoral wing fin
+    ctx.fillStyle = species.secondaryColor;
     ctx.beginPath();
     ctx.moveTo(ventral[2].x, ventral[2].y);
     ctx.lineTo(
@@ -895,16 +590,18 @@ export function drawArticulatedCreature(
     ctx.closePath();
     ctx.fill();
 
-    // Asymmetric heterocercal crescent tail (subtle 3D lateral sweep)
+    // Asymmetric heterocercal tail (extra-long sweeping whip tail for Thresher & Leopard!)
     const sharkSweep = 0.88 + 0.12 * Math.cos(phase * 0.9 - 2.2);
-    ctx.fillStyle = species.secondaryColor;
+    const upperTailLen = isThresher ? 1.55 : isWhipTail ? 1.15 : 0.64;
+    const upperTailRise = isThresher ? 0.78 : isWhipTail ? 0.68 : 0.64;
+    ctx.fillStyle = isBlacktip ? '#0f172a' : species.secondaryColor;
     ctx.beginPath();
     ctx.moveTo(tail.x, tail.y);
     ctx.quadraticCurveTo(
-      tail.x - tailT.x * size * 0.25 * sharkSweep + tailN.x * size * 0.56,
-      tail.y - tailT.y * size * 0.25 * sharkSweep + tailN.y * size * 0.56,
-      tail.x - tailT.x * size * 0.64 * sharkSweep + tailN.x * size * 0.64,
-      tail.y - tailT.y * size * 0.64 * sharkSweep + tailN.y * size * 0.64,
+      tail.x - tailT.x * size * (upperTailLen * 0.5) * sharkSweep + tailN.x * size * (upperTailRise * 0.95),
+      tail.y - tailT.y * size * (upperTailLen * 0.5) * sharkSweep + tailN.y * size * (upperTailRise * 0.95),
+      tail.x - tailT.x * size * upperTailLen * sharkSweep + tailN.x * size * upperTailRise,
+      tail.y - tailT.y * size * upperTailLen * sharkSweep + tailN.y * size * upperTailRise,
     );
     ctx.lineTo(tail.x - tailT.x * size * 0.26 * sharkSweep, tail.y - tailT.y * size * 0.26 * sharkSweep);
     ctx.lineTo(
@@ -914,32 +611,82 @@ export function drawArticulatedCreature(
     ctx.closePath();
     ctx.fill();
 
-    // Sleek metallic counter-shaded body
-    traceSpineBodyPath(ctx, spine, dorsal, ventral, tangents, size * 0.35);
+    // Sawfish iconic toothed rostrum!
+    if (isSaw) {
+      const sawBaseX = spine[0].x + tangents[0].x * size * 0.28;
+      const sawBaseY = spine[0].y + tangents[0].y * size * 0.28;
+      const sawTipX = sawBaseX + tangents[0].x * size * 0.95;
+      const sawTipY = sawBaseY + tangents[0].y * size * 0.95;
+      ctx.strokeStyle = species.primaryColor;
+      ctx.lineWidth = Math.max(3, size * 0.1);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(sawBaseX, sawBaseY);
+      ctx.lineTo(sawTipX, sawTipY);
+      ctx.stroke();
+
+      // Symmetrical ivory saw teeth along rostrum
+      ctx.strokeStyle = '#fef9c3';
+      ctx.lineWidth = Math.max(1.2, size * 0.032);
+      for (let st = 1; st <= 6; st += 1) {
+        const f = st / 7;
+        const px = sawBaseX + (sawTipX - sawBaseX) * f;
+        const py = sawBaseY + (sawTipY - sawBaseY) * f;
+        ctx.beginPath();
+        ctx.moveTo(px + normals[0].x * size * 0.11, py + normals[0].y * size * 0.11);
+        ctx.lineTo(px - normals[0].x * size * 0.11, py - normals[0].y * size * 0.11);
+        ctx.stroke();
+      }
+    }
+
+    // Counter-shaded muscular shark body
+    traceSpineBodyPath(ctx, spine, dorsal, ventral, tangents, size * (isWhaleShark ? 0.24 : 0.38));
     const sharkGrad = ctx.createLinearGradient(dorsal[2].x, dorsal[2].y, ventral[2].x, ventral[2].y);
     sharkGrad.addColorStop(0, species.secondaryColor);
-    sharkGrad.addColorStop(0.55, species.primaryColor);
-    sharkGrad.addColorStop(1, species.accentColor);
+    sharkGrad.addColorStop(isGreatWhite ? 0.52 : 0.56, species.primaryColor);
+    sharkGrad.addColorStop(isGreatWhite ? 0.58 : 1, traits?.bellyColor ?? species.accentColor);
+    sharkGrad.addColorStop(1, traits?.bellyColor ?? species.accentColor);
     ctx.fillStyle = sharkGrad;
     ctx.fill();
 
-    // Distinctive hammerhead cephalofoil T-bar
+    // Clipped shark patterns (Tiger stripes, Whale Shark starry polka-grid, Leopard spots)
+    ctx.save();
+    ctx.clip();
+    drawSpeciesPattern(ctx, species, spine, contour, size, girth);
+    drawScaleIridescence(ctx, spine, normals, tangents, size, girth, traits?.scaleSheen ?? 0.65);
+    ctx.restore();
+
+    // Great White crescent toothy jaw hint
+    if (isGreatWhite) {
+      const mx = spine[0].x + tangents[0].x * size * 0.12 - normals[0].x * size * 0.1;
+      const my = spine[0].y + tangents[0].y * size * 0.12 - normals[0].y * size * 0.1;
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = Math.max(1.8, size * 0.05);
+      ctx.beginPath();
+      ctx.moveTo(mx + tangents[0].x * size * 0.16, my + tangents[0].y * size * 0.16);
+      ctx.quadraticCurveTo(mx, my - normals[0].y * size * 0.08, mx - tangents[0].x * size * 0.14, my - tangents[0].y * size * 0.14);
+      ctx.stroke();
+    }
+
+    // Hammerhead T-bar cephalofoil
     const noseX = spine[0].x + tangents[0].x * size * 0.32;
     const noseY = spine[0].y + tangents[0].y * size * 0.32;
-    ctx.strokeStyle = species.primaryColor;
-    ctx.lineWidth = Math.max(4, size * 0.14);
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(noseX + normals[0].x * size * 0.24, noseY + normals[0].y * size * 0.24);
-    ctx.lineTo(noseX - normals[0].x * size * 0.2, noseY - normals[0].y * size * 0.2);
-    ctx.stroke();
+    if (isHammer) {
+      ctx.strokeStyle = species.primaryColor;
+      ctx.lineWidth = Math.max(4, size * 0.14);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(noseX + normals[0].x * size * 0.24, noseY + normals[0].y * size * 0.24);
+      ctx.lineTo(noseX - normals[0].x * size * 0.2, noseY - normals[0].y * size * 0.2);
+      ctx.stroke();
+    }
 
-    // 4 subtle gill slits
-    ctx.strokeStyle = 'rgba(15, 23, 42, 0.42)';
+    // 5 authentic gill slits
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.48)';
     ctx.lineWidth = 1.2;
-    for (let g = 0; g < 4; g += 1) {
-      const gx = spine[1].x - tangents[1].x * (g * size * 0.055);
-      const gy = spine[1].y - tangents[1].y * (g * size * 0.055);
+    for (let g = 0; g < 5; g += 1) {
+      const gx = spine[1].x - tangents[1].x * (g * size * 0.048);
+      const gy = spine[1].y - tangents[1].y * (g * size * 0.048);
       ctx.beginPath();
       ctx.moveTo(gx + normals[1].x * size * 0.08, gy + normals[1].y * size * 0.08);
       ctx.lineTo(gx - normals[1].x * size * 0.1, gy - normals[1].y * size * 0.1);
@@ -948,42 +695,428 @@ export function drawArticulatedCreature(
 
     drawRealisticEye(
       ctx,
-      noseX + normals[0].x * size * 0.22,
-      noseY + normals[0].y * size * 0.22,
-      Math.max(1.8, size * 0.045),
+      isHammer ? noseX + normals[0].x * size * 0.22 : spine[0].x + tangents[0].x * size * 0.16 + normals[0].x * size * 0.07,
+      isHammer ? noseY + normals[0].y * size * 0.22 : spine[0].y + tangents[0].y * size * 0.16 + normals[0].y * size * 0.07,
+      Math.max(1.8, size * (isThresher ? 0.07 : 0.046)),
       scaredLevel,
-      '#cbd5e1',
+      isThresher ? '#0f172a' : '#cbd5e1',
     );
     ctx.restore();
     return;
   }
 
-  // --- 9) STANDARD & ORNAMENTAL ARTICULATED FISH FAMILY ---
-  // (neon-tetra, clownfish, koi, angelfish, blue-tang, betta, moorish-idol, lionfish)
-  const heightMult =
-    species.kind === 'angelfish' || species.kind === 'moorish-idol'
+  // =========================================================================
+  // 5) TUNA / MACKEREL / MAHI-MAHI PELAGIC SPEEDSTER FAMILY
+  // =========================================================================
+  if (species.kind === 'tuna') {
+    const isMahi = headStyle === 'hump';
+    const hRatio = traits?.bodyHeightRatio ?? 0.36;
+    const contour = buildSpineContour(spine, yawSign, (t) => {
+      if (isMahi && t < 0.22) return size * (0.34 + (t / 0.22) * 0.06);
+      const bell = Math.sin(Math.pow(t, 0.72) * Math.PI);
+      return Math.max(size * 0.04, size * hRatio * (0.2 + bell * 0.92) * (1 - t * 0.52));
+    });
+    const { dorsal, ventral, normals, tangents } = contour;
+    const tail = spine[n - 1];
+    const tailT = tangents[n - 1];
+    const tailN = normals[n - 1];
+
+    // Mahi-Mahi dramatic full-length sail crest OR Tuna sickle dorsal + authentic finlets!
+    if (isMahi) {
+      ctx.fillStyle = `${species.primaryColor}dd`;
+      ctx.beginPath();
+      ctx.moveTo(dorsal[0].x, dorsal[0].y);
+      for (let i = 0; i < n - 1; i += 1) {
+        const crestH = size * (0.32 - (i / n) * 0.18);
+        ctx.lineTo(dorsal[i].x + normals[i].x * crestH, dorsal[i].y + normals[i].y * crestH);
+      }
+      ctx.lineTo(dorsal[n - 1].x, dorsal[n - 1].y);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      // Swept sickle dorsal & anal fins
+      ctx.fillStyle = species.accentColor;
+      const dStart = dorsal[Math.min(2, n - 4)];
+      const dMid = dorsal[Math.min(4, n - 3)];
+      ctx.beginPath();
+      ctx.moveTo(dStart.x, dStart.y);
+      ctx.quadraticCurveTo(
+        dMid.x + normals[4].x * size * 0.44 - tangents[4].x * size * 0.14,
+        dMid.y + normals[4].y * size * 0.44 - tangents[4].y * size * 0.14,
+        dorsal[Math.min(6, n - 2)].x,
+        dorsal[Math.min(6, n - 2)].y,
+      );
+      ctx.closePath();
+      ctx.fill();
+
+      // Authentic row of tiny triangular tuna/mackerel finlets along tail stock!
+      for (let f = Math.max(4, n - 4); f < n - 1; f += 1) {
+        const finletH = size * 0.095;
+        ctx.beginPath();
+        ctx.moveTo(dorsal[f].x, dorsal[f].y);
+        ctx.lineTo(dorsal[f].x + normals[f].x * finletH - tangents[f].x * finletH * 0.5, dorsal[f].y + normals[f].y * finletH - tangents[f].y * finletH * 0.5);
+        ctx.lineTo(dorsal[f].x - tangents[f].x * finletH, dorsal[f].y - tangents[f].y * finletH);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(ventral[f].x, ventral[f].y);
+        ctx.lineTo(ventral[f].x - normals[f].x * finletH - tangents[f].x * finletH * 0.5, ventral[f].y - normals[f].y * finletH - tangents[f].y * finletH * 0.5);
+        ctx.lineTo(ventral[f].x - tangents[f].x * finletH, ventral[f].y - tangents[f].y * finletH);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // Razor-sharp lunate crescent tail (signature of fast pelagic swimmers!)
+    const sweep = 0.88 + 0.12 * Math.cos(phase - n * 0.45);
+    ctx.fillStyle = species.accentColor === '#facc15' ? '#facc15' : species.secondaryColor;
+    ctx.beginPath();
+    ctx.moveTo(tail.x, tail.y);
+    ctx.quadraticCurveTo(
+      tail.x - tailT.x * size * 0.24 * sweep + tailN.x * size * 0.52,
+      tail.y - tailT.y * size * 0.24 * sweep + tailN.y * size * 0.52,
+      tail.x - tailT.x * size * 0.56 * sweep + tailN.x * size * 0.58,
+      tail.y - tailT.y * size * 0.56 * sweep + tailN.y * size * 0.58,
+    );
+    ctx.quadraticCurveTo(
+      tail.x - tailT.x * size * 0.26 * sweep,
+      tail.y - tailT.y * size * 0.26 * sweep,
+      tail.x - tailT.x * size * 0.56 * sweep - tailN.x * size * 0.58,
+      tail.y - tailT.y * size * 0.56 * sweep - tailN.y * size * 0.58,
+    );
+    ctx.quadraticCurveTo(
+      tail.x - tailT.x * size * 0.24 * sweep - tailN.x * size * 0.52,
+      tail.y - tailT.y * size * 0.24 * sweep - tailN.y * size * 0.52,
+      tail.x,
+      tail.y,
+    );
+    ctx.closePath();
+    ctx.fill();
+
+    // Streamlined metallic torpedo body
+    traceSpineBodyPath(ctx, spine, dorsal, ventral, tangents, size * (isMahi ? 0.18 : 0.34));
+    const tGrad = ctx.createLinearGradient(dorsal[2].x, dorsal[2].y, ventral[2].x, ventral[2].y);
+    tGrad.addColorStop(0, species.primaryColor);
+    tGrad.addColorStop(0.5, species.secondaryColor);
+    tGrad.addColorStop(1, traits?.bellyColor ?? '#f1f5f9');
+    ctx.fillStyle = tGrad;
+    ctx.fill();
+
+    ctx.save();
+    ctx.clip();
+    drawSpeciesPattern(ctx, species, spine, contour, size, hRatio);
+    drawScaleIridescence(ctx, spine, normals, tangents, size, hRatio, traits?.scaleSheen ?? 0.95);
+    ctx.restore();
+
+    drawGillOperculum(ctx, spine, normals, tangents, size, hRatio, 0.38);
+    drawRealisticEye(
+      ctx,
+      spine[0].x + tangents[0].x * size * 0.08 + normals[0].x * size * hRatio * 0.24,
+      spine[0].y + tangents[0].y * size * 0.08 + normals[0].y * size * hRatio * 0.24,
+      Math.max(1.8, size * 0.085),
+      scaredLevel,
+      traits?.eyeColor ?? '#fef08a',
+    );
+    ctx.restore();
+    return;
+  }
+
+  // =========================================================================
+  // 6) BILLFISH & BARRACUDA FAMILY (Sailfish, Swordfish, Great Barracuda)
+  // =========================================================================
+  if (species.kind === 'billfish') {
+    const isSail = headStyle === 'sail';
+    const isSword = headStyle === 'sword';
+    const isBarracuda = headStyle === 'barracuda';
+    const hRatio = traits?.bodyHeightRatio ?? 0.25;
+    const contour = buildSpineContour(spine, yawSign, (t) => {
+      const bell = Math.sin(Math.pow(t, 0.72) * Math.PI);
+      return Math.max(size * 0.04, size * hRatio * (0.24 + bell * 0.84) * (1 - t * 0.52));
+    });
+    const { dorsal, ventral, normals, tangents } = contour;
+    const tail = spine[n - 1];
+    const tailT = tangents[n - 1];
+    const tailN = normals[n - 1];
+
+    // Iconic Sailfish billowing spotted sail OR Swordfish tall rigid dorsal!
+    if (isSail) {
+      ctx.fillStyle = 'rgba(37, 99, 235, 0.88)';
+      ctx.beginPath();
+      ctx.moveTo(dorsal[1].x, dorsal[1].y);
+      for (let i = 1; i < n - 2; i += 1) {
+        const sailH = size * (0.85 * Math.sin(((i - 0.4) / (n - 2)) * Math.PI) + 0.16);
+        const ripple = Math.sin(phase * 0.7 - i * 0.5) * size * 0.04;
+        ctx.lineTo(dorsal[i].x + normals[i].x * (sailH + ripple), dorsal[i].y + normals[i].y * (sailH + ripple));
+      }
+      ctx.lineTo(dorsal[n - 2].x, dorsal[n - 2].y);
+      ctx.closePath();
+      ctx.fill();
+
+      // Cobalt sail fin rays & dark dots
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.4)';
+      ctx.lineWidth = 1;
+      for (let i = 2; i < n - 2; i += 1) {
+        const sailH = size * (0.8 * Math.sin(((i - 0.4) / (n - 2)) * Math.PI) + 0.12);
+        ctx.beginPath();
+        ctx.moveTo(dorsal[i].x, dorsal[i].y);
+        ctx.lineTo(dorsal[i].x + normals[i].x * sailH, dorsal[i].y + normals[i].y * sailH);
+        ctx.stroke();
+      }
+    } else if (isSword) {
+      ctx.fillStyle = species.secondaryColor;
+      ctx.beginPath();
+      ctx.moveTo(dorsal[2].x, dorsal[2].y);
+      ctx.quadraticCurveTo(
+        dorsal[3].x + normals[3].x * size * 0.68,
+        dorsal[3].y + normals[3].y * size * 0.68,
+        dorsal[5].x,
+        dorsal[5].y,
+      );
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Deeply forked lunate tail
+    const sweep = 0.88 + 0.12 * Math.cos(phase - n * 0.45);
+    ctx.fillStyle = species.secondaryColor;
+    ctx.beginPath();
+    ctx.moveTo(tail.x, tail.y);
+    ctx.lineTo(tail.x - tailT.x * size * 0.58 * sweep + tailN.x * size * 0.52, tail.y - tailT.y * size * 0.58 * sweep + tailN.y * size * 0.52);
+    ctx.lineTo(tail.x - tailT.x * size * 0.22 * sweep, tail.y - tailT.y * size * 0.22 * sweep);
+    ctx.lineTo(tail.x - tailT.x * size * 0.58 * sweep - tailN.x * size * 0.52, tail.y - tailT.y * size * 0.58 * sweep - tailN.y * size * 0.52);
+    ctx.closePath();
+    ctx.fill();
+
+    // Long spear / broadsword rostrum!
+    if (!isBarracuda) {
+      const billLen = isSword ? 0.96 : 0.82;
+      ctx.fillStyle = species.secondaryColor;
+      ctx.beginPath();
+      ctx.moveTo(dorsal[0].x, dorsal[0].y);
+      ctx.lineTo(spine[0].x + tangents[0].x * size * (0.3 + billLen), spine[0].y + tangents[0].y * size * (0.3 + billLen));
+      ctx.lineTo(ventral[0].x + tangents[0].x * size * 0.12, ventral[0].y + tangents[0].y * size * 0.12);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Sleek hydrodynamic torso
+    traceSpineBodyPath(ctx, spine, dorsal, ventral, tangents, size * (isBarracuda ? 0.48 : 0.34));
+    const bfGrad = ctx.createLinearGradient(dorsal[2].x, dorsal[2].y, ventral[2].x, ventral[2].y);
+    bfGrad.addColorStop(0, species.primaryColor);
+    bfGrad.addColorStop(0.55, species.secondaryColor);
+    bfGrad.addColorStop(1, traits?.bellyColor ?? '#f1f5f9');
+    ctx.fillStyle = bfGrad;
+    ctx.fill();
+
+    ctx.save();
+    ctx.clip();
+    drawSpeciesPattern(ctx, species, spine, contour, size, hRatio);
+    drawScaleIridescence(ctx, spine, normals, tangents, size, hRatio, 1.0);
+    ctx.restore();
+
+    drawGillOperculum(ctx, spine, normals, tangents, size, hRatio, 0.35);
+    drawRealisticEye(
+      ctx,
+      spine[0].x + tangents[0].x * size * 0.12 + normals[0].x * size * hRatio * 0.22,
+      spine[0].y + tangents[0].y * size * 0.12 + normals[0].y * size * hRatio * 0.22,
+      Math.max(1.8, size * 0.08),
+      scaredLevel,
+      '#bae6fd',
+    );
+    ctx.restore();
+    return;
+  }
+
+  // =========================================================================
+  // 7) PREHISTORIC LEGENDS (Coelacanth, Dunkleosteus, Anomalocaris)
+  // =========================================================================
+  if (species.kind === 'prehistoric') {
+    const isCoelacanth = headStyle === 'coelacanth';
+    const isDunk = headStyle === 'dunkleosteus';
+    const isAnom = headStyle === 'anomalocaris';
+
+    const hRatio = isAnom ? 0.24 : isDunk ? 0.38 : 0.36;
+    const contour = buildSpineContour(spine, yawSign, (t) => {
+      if (isDunk && t < 0.32) return size * (0.28 + Math.sin((t / 0.32) * Math.PI * 0.6) * 0.16);
+      const bell = Math.sin(Math.pow(t, 0.72) * Math.PI);
+      return Math.max(size * 0.06, size * hRatio * (0.26 + bell * 0.85) * (1 - t * 0.45));
+    });
+    const { dorsal, ventral, normals, tangents } = contour;
+    const tail = spine[n - 1];
+    const tailT = tangents[n - 1];
+    const tailN = normals[n - 1];
+
+    if (isAnom) {
+      // Anomalocaris: 11 undulating iridescent Cambrian lateral swimming flaps!
+      for (let i = 1; i < n - 1; i += 1) {
+        const flapLen = size * (0.48 * Math.sin((i / (n - 1)) * Math.PI) + 0.15);
+        const flapWave = Math.sin(phase * 1.15 - i * 0.6) * size * 0.1;
+        ctx.fillStyle = i % 2 === 0 ? `${species.primaryColor}cc` : `${species.accentColor}88`;
+        // Dorsal & ventral undulating side lobes
+        ctx.beginPath();
+        ctx.ellipse(
+          dorsal[i].x + normals[i].x * (flapLen * 0.42),
+          dorsal[i].y + normals[i].y * (flapLen * 0.42) + flapWave * 0.4,
+          size * 0.14,
+          flapLen * 0.55,
+          -0.25,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(
+          ventral[i].x - normals[i].x * (flapLen * 0.42),
+          ventral[i].y - normals[i].y * (flapLen * 0.42) - flapWave * 0.4,
+          size * 0.14,
+          flapLen * 0.55,
+          0.25,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+      }
+      // Segmented fan tail
+      ctx.fillStyle = species.primaryColor;
+      ctx.beginPath();
+      ctx.moveTo(tail.x, tail.y);
+      ctx.lineTo(tail.x - tailT.x * size * 0.55 + tailN.x * size * 0.42, tail.y - tailT.y * size * 0.55 + tailN.y * size * 0.42);
+      ctx.lineTo(tail.x - tailT.x * size * 0.62, tail.y - tailT.y * size * 0.62);
+      ctx.lineTo(tail.x - tailT.x * size * 0.55 - tailN.x * size * 0.42, tail.y - tailT.y * size * 0.55 - tailN.y * size * 0.42);
+      ctx.closePath();
+      ctx.fill();
+    } else if (isCoelacanth) {
+      // Distinctive 3-lobed ancient diphycercal tail + fleshy lobed limb-fins!
+      ctx.fillStyle = species.secondaryColor;
+      ctx.beginPath();
+      ctx.moveTo(tail.x, tail.y);
+      ctx.quadraticCurveTo(tail.x - tailT.x * size * 0.45 + tailN.x * size * 0.44, tail.y - tailT.y * size * 0.45 + tailN.y * size * 0.44, tail.x - tailT.x * size * 0.64, tail.y - tailT.y * size * 0.64);
+      ctx.quadraticCurveTo(tail.x - tailT.x * size * 0.45 - tailN.x * size * 0.44, tail.y - tailT.y * size * 0.45 - tailN.y * size * 0.44, tail.x, tail.y);
+      ctx.fill();
+      // Iconic fleshy lobed dorsal & pelvic fins
+      [2, 5].forEach((idx) => {
+        ctx.fillStyle = species.primaryColor;
+        ctx.beginPath();
+        ctx.ellipse(dorsal[idx].x + normals[idx].x * size * 0.22, dorsal[idx].y + normals[idx].y * size * 0.22, size * 0.19, size * 0.13, -0.35, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(ventral[idx].x - normals[idx].x * size * 0.22, ventral[idx].y - normals[idx].y * size * 0.22, size * 0.19, size * 0.13, 0.35, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    } else {
+      // Dunkleosteus powerful heterocercal ancient tail
+      ctx.fillStyle = species.secondaryColor;
+      ctx.beginPath();
+      ctx.moveTo(tail.x, tail.y);
+      ctx.lineTo(tail.x - tailT.x * size * 0.62 + tailN.x * size * 0.54, tail.y - tailT.y * size * 0.62 + tailN.y * size * 0.54);
+      ctx.lineTo(tail.x - tailT.x * size * 0.25, tail.y - tailT.y * size * 0.25);
+      ctx.lineTo(tail.x - tailT.x * size * 0.4 - tailN.x * size * 0.28, tail.y - tailT.y * size * 0.4 - tailN.y * size * 0.28);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Main prehistoric body
+    traceSpineBodyPath(ctx, spine, dorsal, ventral, tangents, size * 0.34);
+    const prGrad = ctx.createLinearGradient(dorsal[2].x, dorsal[2].y, ventral[2].x, ventral[2].y);
+    prGrad.addColorStop(0, species.primaryColor);
+    prGrad.addColorStop(0.6, species.secondaryColor);
+    prGrad.addColorStop(1, traits?.bellyColor ?? species.secondaryColor);
+    ctx.fillStyle = prGrad;
+    ctx.fill();
+
+    ctx.save();
+    ctx.clip();
+    drawSpeciesPattern(ctx, species, spine, contour, size, hRatio);
+    drawScaleIridescence(ctx, spine, normals, tangents, size, hRatio, 0.8);
+    ctx.restore();
+
+    if (isDunk) {
+      // Segmented bronze Devonian placoderm armor plate lines & shearing jaw blade!
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = Math.max(1.4, size * 0.042);
+      ctx.beginPath();
+      ctx.moveTo(dorsal[2].x, dorsal[2].y);
+      ctx.quadraticCurveTo(spine[2].x + tangents[2].x * size * 0.14, spine[2].y + tangents[2].y * size * 0.14, ventral[2].x, ventral[2].y);
+      ctx.stroke();
+
+      // Shearing bony jaw line
+      ctx.strokeStyle = '#fef3c7';
+      ctx.lineWidth = Math.max(1.8, size * 0.052);
+      ctx.beginPath();
+      ctx.moveTo(spine[0].x + tangents[0].x * size * 0.32 - normals[0].x * size * 0.06, spine[0].y + tangents[0].y * size * 0.32 - normals[0].y * size * 0.06);
+      ctx.lineTo(spine[1].x - normals[1].x * size * 0.14, spine[1].y - normals[1].y * size * 0.14);
+      ctx.stroke();
+    } else if (isAnom) {
+      // Twin curled Cambrian front grasping appendages + glowing blue stalked eyes!
+      ctx.strokeStyle = species.primaryColor;
+      ctx.lineWidth = Math.max(2.2, size * 0.085);
+      ctx.lineCap = 'round';
+      const curl = Math.sin(phase * 0.9) * size * 0.06;
+      ctx.beginPath();
+      ctx.moveTo(spine[0].x + tangents[0].x * size * 0.25, spine[0].y + tangents[0].y * size * 0.25);
+      ctx.quadraticCurveTo(
+        spine[0].x + tangents[0].x * size * 0.65 - normals[0].x * size * 0.08,
+        spine[0].y + tangents[0].y * size * 0.65 - normals[0].y * size * 0.08,
+        spine[0].x + tangents[0].x * size * 0.58 - normals[0].x * (size * 0.34 + curl),
+        spine[0].y + tangents[0].y * size * 0.58 - normals[0].y * (size * 0.34 + curl),
+      );
+      ctx.stroke();
+
+      drawRealisticEye(
+        ctx,
+        spine[0].x + tangents[0].x * size * 0.22 + normals[0].x * size * 0.26,
+        spine[0].y + tangents[0].y * size * 0.22 + normals[0].y * size * 0.26,
+        Math.max(2.3, size * 0.095),
+        scaredLevel,
+        '#38bdf8',
+      );
+      ctx.restore();
+      return;
+    }
+
+    drawRealisticEye(
+      ctx,
+      spine[0].x + tangents[0].x * size * 0.1 + normals[0].x * size * 0.09,
+      spine[0].y + tangents[0].y * size * 0.1 + normals[0].y * size * 0.09,
+      Math.max(2, size * 0.075),
+      scaredLevel,
+      traits?.eyeColor ?? '#fef08a',
+    );
+    ctx.restore();
+    return;
+  }
+
+  // =========================================================================
+  // 8) REEF, BUTTERFLY, PARROTFISH & ORNAMENTAL ARTICULATED FISH FAMILY
+  // (clownfish, neon-tetra, koi, angelfish, blue-tang, betta, moorish-idol,
+  //  lionfish, butterflyfish, parrotfish)
+  // =========================================================================
+  const defaultHeightMult =
+    species.kind === 'angelfish' || species.kind === 'moorish-idol' || species.kind === 'butterflyfish'
       ? 0.56
-      : species.kind === 'blue-tang' || species.kind === 'clownfish'
+      : species.kind === 'blue-tang' || species.kind === 'clownfish' || species.kind === 'parrotfish'
         ? 0.46
         : species.kind === 'lionfish'
           ? 0.44
           : species.kind === 'koi'
             ? 0.34
             : 0.32;
+  const heightMult = traits?.bodyHeightRatio ?? defaultHeightMult;
 
-  const { dorsal, ventral, normals, tangents } = buildSpineContour(spine, yawSign, (t) => {
+  const contour = buildSpineContour(spine, yawSign, (t) => {
     const bell = Math.sin(Math.pow(t, 0.72) * Math.PI);
-    return Math.max(size * 0.05, size * heightMult * (0.28 + bell * 0.85) * (1 - t * 0.42));
+    const humpBoost = headStyle === 'hump' && t < 0.26 ? 1.24 : 1;
+    return Math.max(size * 0.05, size * heightMult * humpBoost * (0.28 + bell * 0.85) * (1 - t * 0.42));
   });
+  const { dorsal, ventral, normals, tangents } = contour;
 
-  const n = spine.length;
   const tail = spine[n - 1];
   const tailT = tangents[n - 1];
   const tailN = normals[n - 1];
 
   // --- Species-specific Ornamental Fins behind body ---
   if (species.kind === 'lionfish') {
-    // 11 dignified fanned venomous fin rays (gentle current sway)
     ctx.save();
     for (let r = 0; r < 11; r += 1) {
       const segIdx = Math.min(n - 2, Math.max(1, Math.floor((r / 10) * (n - 2))));
@@ -1001,13 +1134,11 @@ export function drawArticulatedCreature(
       ctx.lineTo(anchor.x + rx * rayLen, anchor.y + ry * rayLen);
       ctx.stroke();
 
-      // Tip glow
       ctx.fillStyle = species.accentColor;
       ctx.beginPath();
       ctx.arc(anchor.x + rx * rayLen, anchor.y + ry * rayLen, 1.7, 0, Math.PI * 2);
       ctx.fill();
     }
-    // Sweeping fanned ventral rays
     for (let r = 0; r < 5; r += 1) {
       const segIdx = Math.min(n - 2, 1 + r);
       const anchor = ventral[segIdx];
@@ -1023,38 +1154,44 @@ export function drawArticulatedCreature(
       ctx.stroke();
     }
     ctx.restore();
-  } else if (species.kind === 'angelfish' || species.kind === 'moorish-idol') {
-    // Sweeping vertical dorsal & anal crown filaments (soft trailing motion)
+  } else if (species.kind === 'angelfish' || species.kind === 'moorish-idol' || species.kind === 'butterflyfish') {
     const trail = Math.sin(phase * 0.55) * size * 0.055;
-    const crownColor = species.kind === 'angelfish' ? `${species.primaryColor}dd` : 'rgba(248, 250, 252, 0.92)';
+    const hasStreamer = species.kind === 'moorish-idol' || finStyle === 'streamer';
+    const crownColor =
+      species.kind === 'moorish-idol'
+        ? 'rgba(248, 250, 252, 0.92)'
+        : `${species.primaryColor}dd`;
     ctx.fillStyle = crownColor;
-    // Upper tall streamer
+
+    // Upper sweeping dorsal fin / streamer
+    const dLift = hasStreamer ? 1.38 : species.kind === 'butterflyfish' ? 0.78 : 1.05;
     ctx.beginPath();
     ctx.moveTo(dorsal[1].x, dorsal[1].y);
     ctx.quadraticCurveTo(
-      dorsal[2].x + normals[2].x * size * 1.18 - tangents[2].x * size * 0.3,
-      dorsal[2].y + normals[2].y * size * 1.18 - tangents[2].y * size * 0.3,
-      tail.x + tailN.x * (size * (species.kind === 'moorish-idol' ? 1.45 : 1.05) + trail) - tailT.x * size * 0.5,
-      tail.y + tailN.y * (size * (species.kind === 'moorish-idol' ? 1.45 : 1.05) + trail) - tailT.y * size * 0.5,
+      dorsal[2].x + normals[2].x * size * (dLift * 0.85) - tangents[2].x * size * 0.24,
+      dorsal[2].y + normals[2].y * size * (dLift * 0.85) - tangents[2].y * size * 0.24,
+      tail.x + tailN.x * (size * dLift + trail) - tailT.x * size * (hasStreamer ? 0.52 : 0.26),
+      tail.y + tailN.y * (size * dLift + trail) - tailT.y * size * (hasStreamer ? 0.52 : 0.26),
     );
     ctx.lineTo(dorsal[n - 2].x, dorsal[n - 2].y);
     ctx.closePath();
     ctx.fill();
 
     // Lower sweeping anal fin
+    const aLift = species.kind === 'butterflyfish' ? 0.68 : 0.92;
+    ctx.fillStyle = species.kind === 'butterflyfish' ? `${species.secondaryColor}dd` : crownColor;
     ctx.beginPath();
     ctx.moveTo(ventral[2].x, ventral[2].y);
     ctx.quadraticCurveTo(
-      ventral[3].x - normals[3].x * size * 0.98 - tangents[3].x * size * 0.22,
-      ventral[3].y - normals[3].y * size * 0.98 - tangents[3].y * size * 0.22,
-      tail.x - tailN.x * (size * 0.92 - trail * 0.6) - tailT.x * size * 0.3,
-      tail.y - tailN.y * (size * 0.92 - trail * 0.6) - tailT.y * size * 0.3,
+      ventral[3].x - normals[3].x * size * aLift - tangents[3].x * size * 0.2,
+      ventral[3].y - normals[3].y * size * aLift - tangents[3].y * size * 0.2,
+      tail.x - tailN.x * (size * aLift - trail * 0.6) - tailT.x * size * 0.28,
+      tail.y - tailN.y * (size * aLift - trail * 0.6) - tailT.y * size * 0.28,
     );
     ctx.lineTo(ventral[n - 2].x, ventral[n - 2].y);
     ctx.closePath();
     ctx.fill();
   } else if (species.kind === 'betta') {
-    // Luxurious flowing multi-layer halfmoon silk veil fins
     const silkGrad = ctx.createLinearGradient(
       spine[2].x,
       spine[2].y,
@@ -1071,7 +1208,6 @@ export function drawArticulatedCreature(
     ctx.shadowColor = species.secondaryColor;
     ctx.shadowBlur = 12;
 
-    // Flowing upper veil
     ctx.beginPath();
     ctx.moveTo(dorsal[2].x, dorsal[2].y);
     ctx.bezierCurveTo(
@@ -1085,7 +1221,6 @@ export function drawArticulatedCreature(
     ctx.closePath();
     ctx.fill();
 
-    // Flowing lower veil
     ctx.beginPath();
     ctx.moveTo(ventral[3].x, ventral[3].y);
     ctx.bezierCurveTo(
@@ -1099,7 +1234,6 @@ export function drawArticulatedCreature(
     ctx.closePath();
     ctx.fill();
 
-    // Giant translucent halfmoon caudal fan
     ctx.beginPath();
     ctx.moveTo(tail.x, tail.y);
     ctx.bezierCurveTo(
@@ -1121,22 +1255,44 @@ export function drawArticulatedCreature(
     ctx.closePath();
     ctx.fill();
     ctx.shadowBlur = 0;
+
+    // Delicate radial silk fin rays inside halfmoon betta caudal
+    drawFinRays(ctx, tail.x, tail.y, [
+      { x: tail.x - tailT.x * size * 0.8 + tailN.x * size * 0.65, y: tail.y - tailT.y * size * 0.8 + tailN.y * size * 0.65 },
+      { x: tail.x - tailT.x * size * 1.0 + tailN.x * size * 0.24, y: tail.y - tailT.y * size * 1.0 + tailN.y * size * 0.24 },
+      { x: tail.x - tailT.x * size * 1.0 - tailN.x * size * 0.24, y: tail.y - tailT.y * size * 1.0 - tailN.y * size * 0.24 },
+      { x: tail.x - tailT.x * size * 0.8 - tailN.x * size * 0.65, y: tail.y - tailT.y * size * 0.8 - tailN.y * size * 0.65 },
+    ], 'rgba(255, 255, 255, 0.28)', 0.9);
   }
 
-  // --- Caudal Tail Fin (for non-betta articulated fish: realistic 3D lateral perspective sweep) ---
+  // --- Caudal Tail Fin with realistic translucent rays ---
   if (species.kind !== 'betta') {
     const tailSweep = Math.cos(phase - n * 0.45);
     const tailLen = (species.kind === 'koi' ? size * 0.74 : size * 0.56) * (0.86 + 0.14 * tailSweep);
     const tailSpread = (species.kind === 'koi' ? size * 0.52 : size * 0.4) * (0.94 + 0.06 * tailSweep);
     const tailFlick = Math.sin(phase - n * 0.45) * size * 0.042;
+    const isRounded = finStyle === 'rounded';
     const tailColor =
       species.kind === 'blue-tang'
         ? species.accentColor
         : species.kind === 'neon-tetra'
           ? `${species.accentColor}cc`
           : species.kind === 'koi'
-            ? 'rgba(255, 251, 235, 0.75)'
+            ? 'rgba(255, 251, 235, 0.78)'
             : `${species.primaryColor}cc`;
+
+    const tipTop = {
+      x: tail.x - tailT.x * tailLen + tailN.x * (tailSpread * 0.92 + tailFlick),
+      y: tail.y - tailT.y * tailLen + tailN.y * (tailSpread * 0.92 + tailFlick),
+    };
+    const tipMid = {
+      x: tail.x - tailT.x * tailLen * (isRounded ? 1.05 : 0.58),
+      y: tail.y - tailT.y * tailLen * (isRounded ? 1.05 : 0.58),
+    };
+    const tipBot = {
+      x: tail.x - tailT.x * tailLen - tailN.x * (tailSpread * 0.92 - tailFlick),
+      y: tail.y - tailT.y * tailLen - tailN.y * (tailSpread * 0.92 - tailFlick),
+    };
 
     ctx.fillStyle = tailColor;
     ctx.beginPath();
@@ -1144,14 +1300,15 @@ export function drawArticulatedCreature(
     ctx.quadraticCurveTo(
       tail.x - tailT.x * tailLen * 0.55 + tailN.x * (tailSpread + tailFlick),
       tail.y - tailT.y * tailLen * 0.55 + tailN.y * (tailSpread + tailFlick),
-      tail.x - tailT.x * tailLen + tailN.x * (tailSpread * 0.92 + tailFlick),
-      tail.y - tailT.y * tailLen + tailN.y * (tailSpread * 0.92 + tailFlick),
+      tipTop.x,
+      tipTop.y,
     );
-    ctx.lineTo(tail.x - tailT.x * tailLen * 0.58, tail.y - tailT.y * tailLen * 0.58);
-    ctx.lineTo(
-      tail.x - tailT.x * tailLen - tailN.x * (tailSpread * 0.92 - tailFlick),
-      tail.y - tailT.y * tailLen - tailN.y * (tailSpread * 0.92 - tailFlick),
-    );
+    if (isRounded) {
+      ctx.quadraticCurveTo(tipMid.x, tipMid.y, tipBot.x, tipBot.y);
+    } else {
+      ctx.lineTo(tipMid.x, tipMid.y);
+      ctx.lineTo(tipBot.x, tipBot.y);
+    }
     ctx.quadraticCurveTo(
       tail.x - tailT.x * tailLen * 0.55 - tailN.x * (tailSpread - tailFlick),
       tail.y - tailT.y * tailLen * 0.55 - tailN.y * (tailSpread - tailFlick),
@@ -1161,17 +1318,31 @@ export function drawArticulatedCreature(
     ctx.closePath();
     ctx.fill();
 
-    // Small translucent dorsal fin for standard swimmers
-    if (species.kind === 'koi' || species.kind === 'clownfish' || species.kind === 'blue-tang' || species.kind === 'neon-tetra') {
+    drawFinRays(ctx, tail.x, tail.y, [
+      { x: (tipTop.x + tipMid.x) * 0.5, y: (tipTop.y + tipMid.y) * 0.5 },
+      tipMid,
+      { x: (tipBot.x + tipMid.x) * 0.5, y: (tipBot.y + tipMid.y) * 0.5 },
+    ]);
+
+    // Standard translucent dorsal fin + firefish antenna streamer
+    if (
+      species.kind === 'koi' ||
+      species.kind === 'clownfish' ||
+      species.kind === 'blue-tang' ||
+      species.kind === 'neon-tetra' ||
+      species.kind === 'parrotfish'
+    ) {
       const dStart = dorsal[Math.min(2, n - 3)];
-      const dMid = dorsal[Math.min(4, n - 2)];
-      const dEnd = dorsal[Math.min(5, n - 1)];
-      ctx.fillStyle = species.kind === 'koi' ? 'rgba(255, 251, 235, 0.65)' : `${species.primaryColor}aa`;
+      const dMidIdx = Math.min(4, n - 2);
+      const dMid = dorsal[dMidIdx];
+      const dEnd = dorsal[Math.min(n - 2, 5)];
+      const dLift = finStyle === 'streamer' ? 0.78 : 0.36;
+      ctx.fillStyle = species.kind === 'koi' ? 'rgba(255, 251, 235, 0.68)' : `${species.primaryColor}aa`;
       ctx.beginPath();
       ctx.moveTo(dStart.x, dStart.y);
       ctx.quadraticCurveTo(
-        dMid.x + normals[Math.min(4, n - 2)].x * size * 0.34,
-        dMid.y + normals[Math.min(4, n - 2)].y * size * 0.34,
+        dMid.x + normals[dMidIdx].x * size * dLift,
+        dMid.y + normals[dMidIdx].y * size * dLift,
         dEnd.x,
         dEnd.y,
       );
@@ -1180,142 +1351,48 @@ export function drawArticulatedCreature(
     }
   }
 
-  // --- Articulated Curved Main Body ---
-  traceSpineBodyPath(ctx, spine, dorsal, ventral, tangents, size * 0.24);
+  // --- Articulated Curved Main Body with 3-Stop Realistic Countershading ---
+  const noseLen = headStyle === 'beak' ? size * 0.4 : size * 0.25;
+  traceSpineBodyPath(ctx, spine, dorsal, ventral, tangents, noseLen);
   const bGrad = ctx.createLinearGradient(dorsal[2].x, dorsal[2].y, ventral[2].x, ventral[2].y);
   bGrad.addColorStop(0, species.primaryColor);
-  bGrad.addColorStop(0.65, species.kind === 'koi' ? species.primaryColor : species.secondaryColor);
-  bGrad.addColorStop(1, species.secondaryColor);
+  bGrad.addColorStop(0.58, species.kind === 'koi' ? species.primaryColor : species.secondaryColor);
+  bGrad.addColorStop(1, traits?.bellyColor ?? species.secondaryColor);
   ctx.fillStyle = bGrad;
   ctx.fill();
 
-  // Clip anatomical stripes/spots strictly inside the curved body silhouette!
+  // Clipped realistic markings + subtle scale iridescence & lateral line!
   ctx.save();
   ctx.clip();
-
-  if (species.kind === 'clownfish') {
-    // Authentic white bands with crisp obsidian outline
-    [2, 5].forEach((idx) => {
-      if (idx >= n) return;
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = size * 0.26;
-      ctx.beginPath();
-      ctx.moveTo(dorsal[idx].x, dorsal[idx].y);
-      ctx.lineTo(ventral[idx].x, ventral[idx].y);
-      ctx.stroke();
-
-      ctx.strokeStyle = '#fff7ed';
-      ctx.lineWidth = size * 0.17;
-      ctx.beginPath();
-      ctx.moveTo(dorsal[idx].x, dorsal[idx].y);
-      ctx.lineTo(ventral[idx].x, ventral[idx].y);
-      ctx.stroke();
-    });
-  } else if (species.kind === 'koi') {
-    // Kohaku crimson & warm gold organic patches pinned along spine
-    ctx.fillStyle = species.accentColor;
-    [1, 4, 7].forEach((idx, k) => {
-      if (idx >= n) return;
-      ctx.beginPath();
-      ctx.ellipse(
-        spine[idx].x + normals[idx].x * size * 0.08,
-        spine[idx].y + normals[idx].y * size * 0.08,
-        size * (0.28 - k * 0.04),
-        size * 0.2,
-        0.2,
-        0,
-        Math.PI * 2,
-      );
-      ctx.fill();
-    });
-    ctx.fillStyle = species.secondaryColor;
-    if (spine[3]) {
-      ctx.beginPath();
-      ctx.arc(spine[3].x - normals[3].x * size * 0.05, spine[3].y - normals[3].y * size * 0.05, size * 0.18, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  } else if (species.kind === 'neon-tetra') {
-    // Bioluminescent ruby tail lower half + glowing electric cyan lateral neon stripe
-    ctx.fillStyle = species.accentColor;
-    ctx.beginPath();
-    ctx.arc(spine[n - 2].x, spine[n - 2].y, size * 0.44, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = '#67e8f9';
-    ctx.shadowColor = '#38bdf8';
-    ctx.shadowBlur = 10;
-    ctx.lineWidth = Math.max(2, size * 0.14);
-    ctx.beginPath();
-    for (let i = 0; i < n - 1; i += 1) {
-      const lx = spine[i].x + normals[i].x * size * 0.08;
-      const ly = spine[i].y + normals[i].y * size * 0.08;
-      if (i === 0) ctx.moveTo(lx, ly);
-      else ctx.lineTo(lx, ly);
-    }
-    ctx.stroke();
-    ctx.shadowBlur = 0;
-  } else if (species.kind === 'blue-tang') {
-    // Royal palette obsidian swoosh along upper flank
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = size * 0.24;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    for (let i = 1; i < n - 1; i += 1) {
-      const sx = spine[i].x + normals[i].x * size * 0.14;
-      const sy = spine[i].y + normals[i].y * size * 0.14;
-      if (i === 1) ctx.moveTo(sx, sy);
-      else ctx.lineTo(sx, sy);
-    }
-    ctx.stroke();
-  } else if (species.kind === 'angelfish' || species.kind === 'moorish-idol') {
-    // High-contrast vertical obsidian bars + saffron/cyan accent
-    [1, 4].forEach((idx) => {
-      if (idx >= n) return;
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = size * 0.24;
-      ctx.beginPath();
-      ctx.moveTo(dorsal[idx].x, dorsal[idx].y);
-      ctx.lineTo(ventral[idx].x, ventral[idx].y);
-      ctx.stroke();
-    });
-    if (species.kind === 'moorish-idol' && spine[3]) {
-      ctx.strokeStyle = species.accentColor;
-      ctx.lineWidth = size * 0.18;
-      ctx.beginPath();
-      ctx.moveTo(dorsal[3].x, dorsal[3].y);
-      ctx.lineTo(ventral[3].x, ventral[3].y);
-      ctx.stroke();
-    }
-  } else if (species.kind === 'lionfish') {
-    // Bold crimson/ivory zebra striping
-    for (let i = 1; i < n - 1; i += 1) {
-      ctx.strokeStyle = i % 2 === 0 ? species.secondaryColor : '#881337';
-      ctx.lineWidth = size * 0.14;
-      ctx.beginPath();
-      ctx.moveTo(dorsal[i].x, dorsal[i].y);
-      ctx.lineTo(ventral[i].x, ventral[i].y);
-      ctx.stroke();
-    }
-  }
-
-  // Subtle wet iridescent dorsal specular sheen across ALL spine fish
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
-  ctx.lineWidth = Math.max(1.2, size * 0.08);
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  for (let i = 0; i < Math.min(n - 2, 5); i += 1) {
-    const sx = spine[i].x + normals[i].x * size * heightMult * 0.45;
-    const sy = spine[i].y + normals[i].y * size * heightMult * 0.45;
-    if (i === 0) ctx.moveTo(sx, sy);
-    else ctx.lineTo(sx, sy);
-  }
-  ctx.stroke();
+  drawSpeciesPattern(ctx, species, spine, contour, size, heightMult);
+  drawScaleIridescence(ctx, spine, normals, tangents, size, heightMult, traits?.scaleSheen ?? 0.72);
   ctx.restore();
 
-  // Translucent gently sculling pectoral fin on foreground side
+  // Anatomical gill cover (operculum)
+  drawGillOperculum(ctx, spine, normals, tangents, size, heightMult, 0.32);
+
+  // Koi & Catfish delicate whiskers (barbels)!
+  if (species.kind === 'koi') {
+    const mouthX = spine[0].x + tangents[0].x * size * 0.22 - normals[0].x * size * 0.08;
+    const mouthY = spine[0].y + tangents[0].y * size * 0.22 - normals[0].y * size * 0.08;
+    ctx.strokeStyle = species.accentColor;
+    ctx.lineWidth = Math.max(1, size * 0.032);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(mouthX, mouthY);
+    ctx.quadraticCurveTo(
+      mouthX + tangents[0].x * size * 0.14 - normals[0].x * size * 0.12,
+      mouthY + tangents[0].y * size * 0.14 - normals[0].y * size * 0.12,
+      mouthX + tangents[0].x * size * 0.08 - normals[0].x * size * 0.24,
+      mouthY + tangents[0].y * size * 0.08 - normals[0].y * size * 0.24,
+    );
+    ctx.stroke();
+  }
+
+  // Translucent gently sculling pectoral fin with subtle rays on foreground side
   const pecIdx = Math.min(2, n - 2);
   const pSwing = Math.sin(phase * 0.85) * size * 0.042;
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
   ctx.beginPath();
   ctx.moveTo(spine[pecIdx].x, spine[pecIdx].y);
   ctx.quadraticCurveTo(
@@ -1327,10 +1404,17 @@ export function drawArticulatedCreature(
   ctx.closePath();
   ctx.fill();
 
-  // Eye on upper-head side
-  const eyeX = spine[0].x + tangents[0].x * size * 0.04 + normals[0].x * size * heightMult * 0.25;
-  const eyeY = spine[0].y + tangents[0].y * size * 0.04 + normals[0].y * size * heightMult * 0.25;
-  drawRealisticEye(ctx, eyeX, eyeY, Math.max(1.8, size * 0.11), scaredLevel);
+  // Multi-layer realistic eye on upper-head side
+  const eyeX = spine[0].x + tangents[0].x * size * 0.05 + normals[0].x * size * heightMult * 0.24;
+  const eyeY = spine[0].y + tangents[0].y * size * 0.05 + normals[0].y * size * heightMult * 0.24;
+  drawRealisticEye(
+    ctx,
+    eyeX,
+    eyeY,
+    Math.max(1.8, size * (species.id === 'bigeye-scad' ? 0.15 : 0.11)),
+    scaredLevel,
+    traits?.eyeColor ?? '#fef08a',
+  );
 
   ctx.restore();
 }
@@ -1394,14 +1478,18 @@ export function drawGlowingAnemone(
     ctx.quadraticCurveTo(baseX + sway * 0.4, cy - h * 0.55, tipX, tipY);
     ctx.stroke();
 
-    // Glowing anemone bulb tip
+    // Fast double-circle soft bioluminescent glow (eliminates expensive per-tip shadowBlur)
+    const prevAlpha = ctx.globalAlpha;
     ctx.fillStyle = tipColor;
-    ctx.shadowColor = tipColor;
-    ctx.shadowBlur = 8;
+    ctx.globalAlpha = prevAlpha * 0.28;
+    ctx.beginPath();
+    ctx.arc(tipX, tipY, 6.6 * scale, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.globalAlpha = prevAlpha;
     ctx.beginPath();
     ctx.arc(tipX, tipY, 3.2 * scale, 0, Math.PI * 2);
     ctx.fill();
-    ctx.shadowBlur = 0;
   }
   ctx.restore();
 }
@@ -1430,13 +1518,11 @@ export function drawCoralShelter(
   ctx.closePath();
   ctx.fill();
 
-  // Cave interior dark hollow
   ctx.fillStyle = 'rgba(2, 6, 15, 0.75)';
   ctx.beginPath();
   ctx.ellipse(cx + width * 0.18 * flip, cy + 8, width * 0.28, 22, 0, Math.PI, 0);
   ctx.fill();
 
-  // Rim highlight from top light rays
   ctx.strokeStyle = lightMode ? 'rgba(224, 242, 254, 0.25)' : 'rgba(56, 189, 248, 0.22)';
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -1444,7 +1530,6 @@ export function drawCoralShelter(
   ctx.quadraticCurveTo(cx - width * 0.35 * flip, cy - 58, cx + width * 0.12 * flip, cy - 34);
   ctx.stroke();
 
-  // Bioluminescent anemone perched on the cave rim
   drawGlowingAnemone(
     ctx,
     cx - width * 0.16 * flip,

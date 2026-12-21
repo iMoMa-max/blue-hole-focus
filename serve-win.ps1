@@ -1,12 +1,21 @@
-# 静守 · QuietGuard — Windows PowerShell fallback static server.
-# Uses a raw TcpListener, so it works without Node.js, Python, or admin rights.
+# 蓝洞水族馆 · Blue Hole Focus — Windows 独立桌面启动服务
+# 无需安装 Node.js / Python，内置本地安全回环服务并通过 Edge/Chrome App 模式打开无地址栏桌面窗口。
+param(
+  [switch]$NoAppMode
+)
+
 $ErrorActionPreference = 'Stop'
 $root = Join-Path $PSScriptRoot 'dist'
 $indexFile = Join-Path $root 'index.html'
 
 if (-not (Test-Path $indexFile)) {
-  Write-Host '未找到 dist/index.html。请先安装 Node.js 并运行 npm install && npm run build。' -ForegroundColor Red
-  Read-Host '按回车键退出'
+  [System.Reflection.Assembly]::LoadWithPartialName('System.Windows.Forms') | Out-Null
+  [System.Windows.Forms.MessageBox]::Show(
+    '未找到 dist\index.html，请确认已完整解压「蓝洞水族馆-Windows.zip」。',
+    '蓝洞水族馆',
+    'OK',
+    'Error'
+  ) | Out-Null
   exit 1
 }
 
@@ -29,7 +38,7 @@ $mime = @{
 }
 
 function Find-FreePort {
-  param([int]$Start = 4390, [int]$Attempts = 20)
+  param([int]$Start = 4390, [int]$Attempts = 30)
   for ($i = 0; $i -lt $Attempts; $i++) {
     $candidate = $Start + $i
     try {
@@ -41,7 +50,22 @@ function Find-FreePort {
       continue
     }
   }
-  throw '没有可用的本地端口。'
+  throw '没有可用的本地端口（4390-4419 均被占用）。'
+}
+
+function Find-AppBrowser {
+  $candidates = @(
+    "$env:ProgramFiles (x86)\Microsoft\Edge\Application\msedge.exe",
+    "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe",
+    "$env:LocalAppData\Microsoft\Edge\Application\msedge.exe",
+    "$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
+    "$env:ProgramFiles (x86)\Google\Chrome\Application\chrome.exe",
+    "$env:LocalAppData\Google\Chrome\Application\chrome.exe"
+  )
+  foreach ($exe in $candidates) {
+    if ($exe -and (Test-Path $exe)) { return $exe }
+  }
+  return $null
 }
 
 $port = Find-FreePort
@@ -49,17 +73,48 @@ $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopba
 $listener.Start()
 $url = "http://127.0.0.1:$port/"
 
+$profileDir = Join-Path $env:LOCALAPPDATA 'BlueHoleAquarium\WebProfile'
+New-Item -ItemType Directory -Force -Path $profileDir | Out-Null
+
+$browserExe = if (-not $NoAppMode) { Find-AppBrowser } else { $null }
+$appProc = $null
+
 Write-Host ''
-Write-Host '  静守 · QuietGuard 已启动' -ForegroundColor Cyan
-Write-Host "  $url"
-Write-Host '  麦克风可在 localhost 安全上下文中正常使用。'
-Write-Host '  关闭此窗口即可结束课堂服务。'
+Write-Host '  蓝洞水族馆 · Blue Hole Focus (Windows 版)' -ForegroundColor Cyan
+Write-Host "  本地服务地址：$url"
+Write-Host '  麦克风可在 127.0.0.1 本地安全上下文中正常授权与采集。'
 Write-Host ''
-Start-Process $url
+
+if ($browserExe) {
+  $args = @(
+    "--app=$url",
+    "--user-data-dir=$profileDir",
+    '--window-size=1360,840',
+    '--disable-features=msEdgeSidebarV2'
+  )
+  $appProc = Start-Process -FilePath $browserExe -ArgumentList $args -PassThru
+} else {
+  Start-Process $url
+}
+
+$lastActivity = Get-Date
 
 try {
   while ($true) {
+    if ($appProc -and $appProc.HasExited) {
+      # Wait briefly in case browser handed off to an existing process
+      if (((Get-Date) - $lastActivity).TotalSeconds -gt 8) {
+        break
+      }
+    }
+
+    if (-not $listener.Pending()) {
+      Start-Sleep -Milliseconds 35
+      continue
+    }
+
     $client = $listener.AcceptTcpClient()
+    $lastActivity = Get-Date
     try {
       $client.ReceiveTimeout = 4000
       $client.SendTimeout = 8000
@@ -107,7 +162,7 @@ try {
       }
       $stream.Flush()
     } catch {
-      # A single broken request must not stop the classroom server.
+      # Keep server resilient across cancelled requests.
     } finally {
       try { $client.Close() } catch {}
     }

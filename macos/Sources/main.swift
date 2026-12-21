@@ -159,6 +159,7 @@ final class LocalHTTPServer {
         case "css": return "text/css; charset=utf-8"
         case "svg": return "image/svg+xml"
         case "png": return "image/png"
+        case "webp": return "image/webp"
         case "json": return "application/json; charset=utf-8"
         default: return "application/octet-stream"
         }
@@ -851,6 +852,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           }
           window.__quietGuardNative = {
             isNativeMacApp: true,
+            isNativeApp: true,
+            platform: 'macos',
             getMicStatus: function() { return invoke('getMicStatus'); },
             getAudioDebugInfo: function() { return invoke('getAudioDebugInfo'); },
             requestMicrophone: function(deviceId) { return invoke('requestMicrophone', { deviceId: deviceId || '' }); },
@@ -858,6 +861,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             listDevices: function() { return invoke('listDevices'); },
             updateMenuBar: function(db, status, active) {
               return invoke('updateMenuBar', { db: db, status: status, active: !!active });
+            },
+            openExternalUrl: function(url) {
+              return invoke('openExternalUrl', { url: url || '' });
             },
             exportFile: function(filename, base64Data) {
               return invoke('exportFile', { filename: filename, base64Data: base64Data });
@@ -986,6 +992,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             }
             resolveJS(id: callId, ok: true, payload: true)
 
+        case "openExternalUrl":
+            let urlStr = params["url"] as? String ?? ""
+            if let url = URL(string: urlStr), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+                DispatchQueue.main.async {
+                    NSWorkspace.shared.open(url)
+                }
+                resolveJS(id: callId, ok: true, payload: true)
+            } else {
+                resolveJS(id: callId, ok: true, payload: false)
+            }
+
         case "exportFile":
             let filename = params["filename"] as? String ?? "export.dat"
             let base64 = params["base64Data"] as? String ?? ""
@@ -1023,6 +1040,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         decisionHandler: @escaping (WKPermissionDecision) -> Void
     ) {
         decisionHandler(.grant)
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        runJavaScriptAlertPanelWithMessage message: String,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping () -> Void
+    ) {
+        let alert = NSAlert()
+        alert.messageText = "蓝洞水族馆"
+        alert.informativeText = message
+        alert.addButton(withTitle: "好")
+        alert.beginSheetModal(for: window) { _ in
+            completionHandler()
+        }
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        runJavaScriptConfirmPanelWithMessage message: String,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping (Bool) -> Void
+    ) {
+        let alert = NSAlert()
+        alert.messageText = "请确认"
+        alert.informativeText = message
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "确定")
+        alert.addButton(withTitle: "取消")
+        alert.beginSheetModal(for: window) { response in
+            completionHandler(response == .alertFirstButtonReturn)
+        }
     }
 }
 

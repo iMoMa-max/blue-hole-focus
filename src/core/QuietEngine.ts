@@ -86,6 +86,14 @@ export class QuietEngine {
 
   updateSettings(nextSettings: QuietSettings): void {
     this.settings = { ...nextSettings };
+    if (this.settings.workMode === 'focus') {
+      this.graceElapsed = 0;
+      this.recoveryElapsed = 0;
+      this.activeBreach = null;
+      if (this.running) {
+        this.status = 'quiet';
+      }
+    }
   }
 
   start(nowMs = Date.now()): void {
@@ -116,6 +124,11 @@ export class QuietEngine {
     this.challengeDurationSec = Math.max(0, Math.floor(durationSeconds));
     this.challengeStartOffsetSec = this.totalSeconds;
     this.challengeCompleted = false;
+  }
+
+  /** Resets the active continuous quiet streak when a loud noise scares fish away. */
+  interruptStreak(): void {
+    this.currentStreakSeconds = 0;
   }
 
   getSessionId(): string {
@@ -156,8 +169,16 @@ export class QuietEngine {
     this.waveHistory = [];
   }
 
-  step(rawDb: number, dtSeconds: number, nowMs = Date.now()): StepOutcome {
-    const db = clampNumber(rawDb, 15, 110);
+  step(
+    rawDb: number,
+    dtSeconds: number,
+    nowMs = Date.now(),
+    options?: { ignoreNoise?: boolean },
+  ): StepOutcome {
+    const ignoreNoise = Boolean(options?.ignoreNoise || this.settings.workMode === 'focus');
+    const db = ignoreNoise
+      ? clampNumber(this.settings.baselineDb, 15, 110)
+      : clampNumber(rawDb, 15, 110);
     this.currentDb = db;
 
     if (!this.running || !Number.isFinite(dtSeconds) || dtSeconds <= 0) {
@@ -183,10 +204,15 @@ export class QuietEngine {
     let shouldPlayAlert = false;
     let newBreachStarted = false;
 
-    const isHigh = db >= this.settings.breachDb;
-    const isMid = !isHigh && db >= this.settings.warningDb;
+    const isHigh = !ignoreNoise && db >= this.settings.breachDb;
+    const isMid = !ignoreNoise && !isHigh && db >= this.settings.warningDb;
 
-    if (this.status === 'breach' && this.activeBreach) {
+    if (ignoreNoise) {
+      this.graceElapsed = 0;
+      this.recoveryElapsed = 0;
+      this.activeBreach = null;
+      this.status = 'quiet';
+    } else if (this.status === 'breach' && this.activeBreach) {
       this.activeBreach.durationSec += dt;
       if (db > this.activeBreach.peakDb) {
         this.activeBreach.peakDb = db;
@@ -363,7 +389,8 @@ export class QuietEngine {
 
     return {
       id: this.sessionId,
-      className: this.settings.className.trim() || '静守班级',
+      mode: this.settings.workMode,
+      className: this.settings.className.trim() || '蓝洞专注班',
       startedAt: this.startedAtMs ?? nowMs,
       endedAt: nowMs,
       totalSeconds: Number(snap.totalSeconds.toFixed(1)),

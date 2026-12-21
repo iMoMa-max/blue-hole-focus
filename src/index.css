@@ -3,70 +3,95 @@
    ========================================================================== */
 
 :root {
-  --font-sans: 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei UI', 'Microsoft YaHei',
-    -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-display: 'Avenir Next', 'SF Pro Display', 'PingFang SC', 'HarmonyOS Sans SC',
-    'Microsoft YaHei UI', sans-serif;
+  --font-sans: 'Noto Sans', 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei UI',
+    'Microsoft YaHei', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-display: 'Plus Jakarta Sans', 'Avenir Next', 'SF Pro Display', 'PingFang SC',
+    'HarmonyOS Sans SC', 'Microsoft YaHei UI', sans-serif;
+  --font-mono: 'JetBrains Mono', 'SF Mono', 'Fira Code', ui-monospace, Menlo, Consolas,
+    'PingFang SC', 'HarmonyOS Sans SC', sans-serif;
 
+  /* Deep-Sea Eye-Care Dark Theme (Blue Hole Bioluminescent Glass) */
   --bg-page: #050b12;
   --bg-radial-1: rgba(45, 212, 191, 0.1);
   --bg-radial-2: rgba(56, 189, 248, 0.09);
-  --bg-surface: rgba(10, 20, 32, 0.78);
-  --bg-surface-strong: rgba(10, 19, 30, 0.97);
-  --bg-card: rgba(24, 39, 55, 0.52);
-  --bg-hover: rgba(45, 64, 84, 0.62);
-  --bg-inset: rgba(3, 10, 18, 0.42);
+  --bg-surface: rgba(7, 19, 32, 0.72);
+  --bg-surface-strong: rgba(10, 21, 35, 0.94);
+  --bg-glass-lab: rgba(5, 16, 28, 0.44);
+  --bg-glass-lab-hover: rgba(12, 30, 48, 0.62);
+  --bg-card: rgba(17, 34, 52, 0.56);
+  --bg-hover: rgba(33, 52, 72, 0.68);
+  --bg-inset: rgba(3, 11, 20, 0.54);
 
-  --border-subtle: rgba(148, 163, 184, 0.14);
-  --border-strong: rgba(148, 163, 184, 0.28);
+  --border-subtle: rgba(148, 203, 240, 0.14);
+  --border-strong: rgba(148, 203, 240, 0.28);
+  --border-lab: rgba(186, 230, 253, 0.22);
+  --border-specular: rgba(224, 242, 254, 0.12);
 
   --text-primary: #eef6fb;
-  --text-secondary: #92a9bb;
-  --text-muted: #5f7284;
+  --text-secondary: #94afc4;
+  --text-muted: #647d94;
 
   --accent-quiet: #34d399;
-  --accent-quiet-soft: rgba(52, 211, 153, 0.13);
+  --accent-quiet-soft: rgba(52, 211, 153, 0.15);
   --accent-warn: #fbbf24;
-  --accent-warn-soft: rgba(251, 191, 36, 0.14);
+  --accent-warn-soft: rgba(251, 191, 36, 0.16);
   --accent-danger: #fb7185;
-  --accent-danger-soft: rgba(251, 113, 133, 0.14);
+  --accent-danger-soft: rgba(251, 113, 133, 0.16);
   --accent-cyan: #38bdf8;
-  --accent-purple: #a78bfa;
+  --accent-aqua: #a5f3fc;
+  --accent-teal: #2dd4bf;
+  --accent-purple: #c084fc;
+  --accent-gold: #fbbf24;
 
-  --shadow-lg: 0 28px 70px rgba(0, 0, 0, 0.48);
-  --shadow-md: 0 14px 34px rgba(0, 0, 0, 0.26);
-  --glow-teal: 0 0 44px rgba(45, 212, 191, 0.16);
+  /* 5-Tier Marine Rarity Tokens */
+  --rarity-common: #cbd5e1;
+  --rarity-uncommon: #34d399;
+  --rarity-rare: #38bdf8;
+  --rarity-epic: #c084fc;
+  --rarity-legendary: #fbbf24;
 
-  --radius-xl: 26px;
-  --radius-lg: 18px;
+  --shadow-lg: 0 28px 72px rgba(2, 8, 18, 0.62), inset 0 1px 0 rgba(186, 230, 253, 0.14);
+  --shadow-md: 0 12px 32px rgba(2, 10, 20, 0.4), inset 0 1px 0 rgba(186, 230, 253, 0.12);
+  --glow-teal: 0 0 36px rgba(56, 189, 248, 0.18);
+
+  --radius-xl: 24px;
+  --radius-lg: 16px;
   --radius-md: 12px;
-  --radius-sm: 9px;
+  --radius-sm: 10px;
 }
 
 [data-mode='light'] {
-  --bg-page: #eef4f8;
+  /* Bright Aqua Light Theme (Classroom Daytime Projection) */
+  --bg-page: #eaf4fa;
   --bg-radial-1: rgba(13, 148, 136, 0.09);
   --bg-radial-2: rgba(14, 165, 233, 0.08);
-  --bg-surface: rgba(255, 255, 255, 0.79);
-  --bg-surface-strong: rgba(255, 255, 255, 0.98);
-  --bg-card: rgba(255, 255, 255, 0.64);
-  --bg-hover: rgba(226, 238, 246, 0.9);
-  --bg-inset: rgba(221, 234, 243, 0.5);
+  --bg-surface: rgba(255, 255, 255, 0.8);
+  --bg-surface-strong: rgba(250, 253, 255, 0.96);
+  --bg-glass-lab: rgba(248, 253, 255, 0.78);
+  --bg-glass-lab-hover: rgba(235, 246, 252, 0.92);
+  --bg-card: rgba(241, 249, 253, 0.78);
+  --bg-hover: rgba(224, 240, 249, 0.92);
+  --bg-inset: rgba(222, 238, 248, 0.6);
 
-  --border-subtle: rgba(15, 34, 51, 0.1);
-  --border-strong: rgba(15, 34, 51, 0.2);
+  --border-subtle: rgba(12, 42, 66, 0.11);
+  --border-strong: rgba(12, 42, 66, 0.22);
+  --border-lab: rgba(2, 132, 199, 0.22);
+  --border-specular: rgba(255, 255, 255, 0.85);
 
-  --text-primary: #0a1a27;
-  --text-secondary: #4d6477;
-  --text-muted: #71879a;
+  --text-primary: #0a1d2d;
+  --text-secondary: #466177;
+  --text-muted: #6e879c;
 
   --accent-quiet: #059669;
   --accent-warn: #b45309;
   --accent-danger: #e11d48;
+  --accent-cyan: #0284c7;
+  --accent-aqua: #0369a1;
+  --accent-teal: #0d9488;
 
-  --shadow-lg: 0 26px 60px rgba(23, 51, 70, 0.16);
-  --shadow-md: 0 12px 30px rgba(23, 51, 70, 0.1);
-  --glow-teal: 0 0 44px rgba(13, 148, 136, 0.12);
+  --shadow-lg: 0 26px 60px rgba(14, 42, 66, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --shadow-md: 0 10px 28px rgba(14, 42, 66, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --glow-teal: 0 0 32px rgba(2, 132, 199, 0.14);
 }
 
 *,
@@ -191,8 +216,8 @@ select:focus-visible {
 .glass-panel {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
-  backdrop-filter: blur(20px) saturate(130%);
-  -webkit-backdrop-filter: blur(20px) saturate(130%);
+  backdrop-filter: blur(10px) saturate(118%);
+  -webkit-backdrop-filter: blur(10px) saturate(118%);
 }
 
 .glass-card {
@@ -2292,8 +2317,8 @@ select:focus {
 
 .toast-banner {
   position: fixed;
-  top: 78px;
-  right: 22px;
+  top: 58px;
+  right: 18px;
   z-index: 70;
   padding: 10px 20px;
   border-radius: 999px;
@@ -2611,26 +2636,12 @@ select:focus {
 }
 
 @media (max-width: 1080px) {
-  .brand-en,
-  .source-label {
+  .brand-en {
     display: none;
-  }
-
-  .source-chip {
-    padding: 3px 5px;
   }
 
   .hud-divider {
     display: none;
-  }
-
-  .start-btn span {
-    display: none;
-  }
-
-  .start-btn {
-    width: 38px;
-    padding: 0;
   }
 
   .challenge-demo {
@@ -3685,18 +3696,4003 @@ select:focus {
   font-size: 11.5px;
 }
 
-@media (max-width: 1100px) {
+.marinca-mystery-thumb {
+  width: 92px;
+  height: 62px;
+  border-radius: 11px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 50% 45%, rgba(30, 58, 95, 0.42), rgba(4, 12, 24, 0.92));
+  border: 1px dashed rgba(148, 163, 184, 0.28);
+  color: var(--text-muted);
+}
+
+.marinca-card-locked {
+  border-style: dashed;
+}
+
+.marinca-filter-bar {
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.marinca-filter-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.marinca-search-wrap {
+  flex: 1;
+  min-width: 220px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+}
+
+.marinca-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12.5px;
+}
+
+.marinca-search-input::placeholder {
+  color: var(--text-muted);
+}
+
+.marinca-clear-btn {
+  border: none;
+  background: rgba(148, 163, 184, 0.2);
+  color: var(--text-secondary);
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.marinca-toggle-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.marinca-result-count {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-left: auto;
+}
+
+.marinca-pill-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.marinca-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.marinca-pill:hover {
+  border-color: rgba(56, 189, 248, 0.45);
+  color: var(--text-primary);
+}
+
+.marinca-pill.is-active {
+  border-color: rgba(56, 189, 248, 0.72);
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+}
+
+/* --------------------------------------------------------------------------
+   Aquarium-First Slim HUD, Compact Timer Popover & Full-Width Spawn Progress
+   -------------------------------------------------------------------------- */
+
+.top-hud {
+  height: 48px;
+  padding: 0 14px;
+  gap: 10px;
+}
+
+.brand-group {
+  gap: 8px;
+}
+
+.brand-logo {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+
+.brand-name {
+  font-size: 14px;
+  letter-spacing: 0.04em;
+}
+
+.source-chip {
+  padding: 3px 8px;
+  font-size: 10.5px;
+}
+
+.source-chip.is-warn {
+  color: #fcd34d;
+  border-color: rgba(251, 191, 36, 0.32);
+}
+
+.source-chip.is-danger {
+  color: #fda4af;
+  border-color: rgba(251, 113, 133, 0.42);
+}
+
+[data-mode='light'] .source-chip.is-live {
+  color: #047857;
+}
+
+[data-mode='light'] .source-chip.is-demo {
+  color: #0369a1;
+}
+
+[data-mode='light'] .source-chip.is-waiting,
+[data-mode='light'] .source-chip.is-warn {
+  color: #b45309;
+}
+
+[data-mode='light'] .source-chip.is-danger {
+  color: #be123c;
+}
+
+.hud-center-cluster {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.hud-level-bar {
+  margin: 0;
+  flex: 0 1 290px;
+  min-width: 190px;
+  max-width: 310px;
+  height: 32px;
+  padding: 4px 10px 5px;
+  gap: 3px;
+  border-radius: 10px;
+  justify-content: center;
+}
+
+.hud-level-top {
+  gap: 6px;
+  font-size: 11px;
+}
+
+.hud-level-badge {
+  padding: 1px 7px;
+  font-size: 10.5px;
+}
+
+.hud-level-pts {
+  font-size: 10.5px;
+}
+
+.hud-level-track {
+  height: 3.5px;
+}
+
+.hud-timer-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.hud-timer-pill {
+  position: relative;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.14s ease;
+}
+
+.hud-timer-pill:hover,
+.hud-timer-pill.is-open {
+  background: var(--bg-card);
+  border-color: rgba(56, 189, 248, 0.44);
+}
+
+.hud-timer-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--text-muted);
+}
+
+.hud-timer-dot.status-quiet {
+  background: #34d399;
+  box-shadow: 0 0 8px #34d399;
+}
+
+.hud-timer-dot.status-warning,
+.hud-timer-dot.status-grace-buffer {
+  background: #fbbf24;
+  box-shadow: 0 0 8px #fbbf24;
+}
+
+.hud-timer-dot.status-breach {
+  background: #fb7185;
+  box-shadow: 0 0 8px #fb7185;
+}
+
+.hud-timer-icon {
+  color: #7dd3fc;
+  flex-shrink: 0;
+}
+
+[data-mode='light'] .hud-timer-icon {
+  color: #0284c7;
+}
+
+.hud-timer-val {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.hud-timer-streak {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #6ee7b7;
+  padding-left: 6px;
+  border-left: 1px solid var(--border-subtle);
+}
+
+[data-mode='light'] .hud-timer-streak {
+  color: #047857;
+}
+
+.hud-timer-caret {
+  color: var(--text-muted);
+  transition: transform 0.16s ease;
+}
+
+.hud-timer-pill.is-open .hud-timer-caret {
+  transform: rotate(180deg);
+}
+
+.hud-timer-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: rgba(148, 163, 184, 0.15);
+}
+
+.hud-timer-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #38bdf8, #34d399);
+  transition: width 0.3s linear;
+}
+
+.hud-timer-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 48;
+  width: 300px;
+  padding: 13px;
+  border-radius: 15px;
+  background: var(--bg-surface-strong);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: modalRise 0.18s ease both;
+}
+
+.hud-timer-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.hud-timer-pop-head small {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.hud-timer-presets {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+
+.hud-timer-preset {
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+  color: var(--text-secondary);
+  border-radius: 8px;
+  padding: 5px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.hud-timer-preset:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.hud-timer-preset.is-active {
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+[data-mode='light'] .hud-timer-preset.is-active {
+  color: #0369a1;
+}
+
+.hud-timer-custom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.hud-timer-custom input {
+  width: 60px;
+  padding: 4px 7px;
+  font-size: 12px;
+  border-radius: 8px;
+}
+
+.hud-timer-custom .btn {
+  margin-left: auto;
+}
+
+.hud-timer-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.hud-timer-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+}
+
+.hud-timer-stat span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.hud-timer-stat span svg.is-quiet {
+  color: #34d399;
+}
+
+.hud-timer-stat span svg.is-warn {
+  color: #fbbf24;
+}
+
+.hud-timer-stat span svg.is-danger {
+  color: #fb7185;
+}
+
+.hud-timer-stat strong {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.hud-timer-reset-btn {
+  width: 100%;
+  justify-content: center;
+  padding: 6px 10px;
+  font-size: 11px;
+}
+
+.hud-actions {
+  margin-left: 0;
+  gap: 4px;
+}
+
+.start-btn {
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 9px;
+  font-size: 12px;
+}
+
+.hud-catalog-btn {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-size: 11.5px;
+  color: #d8f4ff;
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.32);
+}
+
+.hud-catalog-btn:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.24);
+  border-color: rgba(56, 189, 248, 0.52);
+}
+
+[data-mode='light'] .hud-catalog-btn {
+  color: #0369a1;
+  background: rgba(14, 165, 233, 0.12);
+  border-color: rgba(14, 165, 233, 0.32);
+}
+
+.hud-icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+}
+
+.hud-icon-btn.is-active {
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.36);
+}
+
+[data-mode='light'] .hud-icon-btn.is-active {
+  color: #0284c7;
+}
+
+/* Full-width edge-to-edge bottom spawn countdown progress bar */
+.aquarium-spawn-dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    rgba(2, 10, 20, 0.86) 0%,
+    rgba(2, 10, 20, 0.46) 58%,
+    rgba(2, 10, 20, 0) 100%
+  );
+}
+
+[data-mode='light'] .aquarium-spawn-dock {
+  background: linear-gradient(
+    to top,
+    rgba(6, 26, 42, 0.8) 0%,
+    rgba(6, 26, 42, 0.38) 58%,
+    rgba(6, 26, 42, 0) 100%
+  );
+}
+
+.aquarium-spawn-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 18px 18px 7px;
+}
+
+.aquarium-spawn-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  flex: 1;
+}
+
+.aquarium-spawn-event {
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(232, 246, 255, 0.94);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.65);
+}
+
+.aquarium-spawn-dock.is-alert .aquarium-spawn-event {
+  color: #fde68a;
+}
+
+.aquarium-spawn-dock.is-panic .aquarium-spawn-event {
+  color: #fecdd3;
+}
+
+.aquarium-spawn-chip {
+  pointer-events: auto;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(125, 211, 252, 0.24);
+  background: rgba(4, 18, 32, 0.56);
+  color: #cdeeff;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.aquarium-spawn-chip:hover {
+  background: rgba(14, 165, 233, 0.24);
+  border-color: rgba(125, 211, 252, 0.5);
+}
+
+.aquarium-spawn-chip-sep {
+  opacity: 0.45;
+}
+
+.aquarium-spawn-right {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.72);
+}
+
+.aquarium-spawn-spark {
+  color: #67e8f9;
+  align-self: center;
+}
+
+.aquarium-spawn-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: rgba(203, 234, 252, 0.9);
+}
+
+.aquarium-spawn-sec {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1;
+  color: #6ee7b7;
+  letter-spacing: -0.02em;
+}
+
+.aquarium-spawn-dock.is-alert .aquarium-spawn-sec {
+  color: #fde68a;
+}
+
+.aquarium-spawn-dock.is-panic .aquarium-spawn-sec {
+  color: #fda4af;
+}
+
+.aquarium-spawn-total {
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(169, 204, 226, 0.8);
+}
+
+.aquarium-spawn-track {
+  position: relative;
+  width: 100%;
+  height: 9px;
+  background: rgba(148, 163, 184, 0.18);
+  border-top: 1px solid rgba(186, 230, 253, 0.28);
+  overflow: hidden;
+}
+
+.aquarium-spawn-ticks {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0%,
+    transparent calc(5% - 1px),
+    rgba(224, 242, 254, 0.18) calc(5% - 1px),
+    rgba(224, 242, 254, 0.18) 5%
+  );
+}
+
+.aquarium-spawn-fill {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #0284c7 0%, #38bdf8 52%, #34d399 100%);
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.62);
+  will-change: width;
+  transition: background 0.25s ease, box-shadow 0.25s ease;
+}
+
+.aquarium-spawn-fill::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 22px;
+  height: 100%;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(236, 254, 255, 0.96));
+  box-shadow: 0 0 12px #67e8f9;
+}
+
+.aquarium-spawn-dock.is-alert .aquarium-spawn-fill {
+  background: linear-gradient(90deg, #d97706 0%, #fbbf24 100%);
+  box-shadow: 0 0 16px rgba(251, 191, 36, 0.55);
+}
+
+.aquarium-spawn-dock.is-alert .aquarium-spawn-fill::after {
+  box-shadow: 0 0 12px #fde68a;
+}
+
+.aquarium-spawn-dock.is-panic .aquarium-spawn-fill {
+  background: linear-gradient(90deg, #e11d48 0%, #fb7185 100%);
+  box-shadow: 0 0 16px rgba(251, 113, 133, 0.55);
+}
+
+.aquarium-spawn-dock.is-panic .aquarium-spawn-fill::after {
+  box-shadow: 0 0 12px #fda4af;
+}
+
+/* Floating Demo Mode Controls (only shown when Demo Mode is active) */
+.demo-float-bar {
+  position: absolute;
+  right: 16px;
+  bottom: 50px;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: rgba(4, 15, 28, 0.82);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  color: #bae6fd;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.32);
+}
+
+.demo-float-icon {
+  color: #38bdf8;
+  flex-shrink: 0;
+}
+
+.demo-float-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #94b8d0;
+  white-space: nowrap;
+}
+
+.demo-float-bar input[type='range'] {
+  width: 96px;
+}
+
+.demo-float-val {
+  min-width: 40px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #f0f9ff;
+}
+
+@media (max-width: 1160px) {
   .hud-level-bar {
-    min-width: 190px;
-    padding: 6px 10px;
+    min-width: 160px;
+    max-width: 230px;
   }
-  .hud-level-depth {
+  .hud-timer-streak {
     display: none;
   }
 }
 
-@media (max-width: 820px) {
+@media (max-width: 960px) {
+  .brand-name {
+    display: none;
+  }
+  .aquarium-spawn-chip {
+    display: none;
+  }
+}
+
+@media (max-width: 780px) {
   .hud-level-bar {
     display: none;
   }
 }
+
+/* --------------------------------------------------------------------------
+   Clickable Fish Bio Modal (Wikipedia Reference) & iPad / Touch Support
+   -------------------------------------------------------------------------- */
+
+.aquarium-canvas-interactive.is-fish-hover {
+  cursor: pointer;
+}
+
+.marinca-card-collected {
+  transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.marinca-card-collected:hover {
+  transform: translateY(-2px);
+  background: var(--bg-hover);
+}
+
+.fish-bio-card {
+  max-width: 650px;
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.fish-bio-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fish-bio-title-block {
+  min-width: 0;
+  flex: 1;
+}
+
+.fish-bio-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.fish-bio-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.fish-bio-badge--muted {
+  color: var(--text-secondary);
+  background: var(--bg-inset);
+  border-color: var(--border-subtle);
+}
+
+.fish-bio-name {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  color: var(--text-primary);
+}
+
+.fish-bio-sub {
+  margin-top: 3px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.fish-bio-sep {
+  opacity: 0.45;
+}
+
+.fish-bio-latin {
+  font-style: italic;
+  color: #7dd3fc;
+}
+
+[data-mode='light'] .fish-bio-latin {
+  color: #0369a1;
+}
+
+.fish-bio-hero {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  gap: 14px;
+  align-items: stretch;
+}
+
+.fish-bio-canvas-wrap {
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  background: rgba(3, 12, 24, 0.88);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fish-bio-canvas {
+  display: block;
+  width: 240px;
+  height: 138px;
+}
+
+.fish-bio-reality-panel {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+}
+
+.fish-bio-reality-pill {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.fish-bio-reality-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-primary);
+}
+
+.fish-bio-iucn {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.fish-bio-iucn strong {
+  color: var(--text-primary);
+}
+
+.fish-bio-section {
+  padding: 12px 14px;
+  border-radius: 13px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.fish-bio-section-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #7dd3fc;
+  margin-bottom: 6px;
+}
+
+[data-mode='light'] .fish-bio-section-title {
+  color: #0284c7;
+}
+
+.fish-bio-summary {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.68;
+  color: var(--text-primary);
+}
+
+.fish-bio-facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.fish-bio-fact {
+  padding: 9px 11px;
+  border-radius: 11px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.fish-bio-fact span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.fish-bio-fact strong {
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.45;
+  color: var(--text-primary);
+}
+
+.fish-bio-funfact {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: rgba(251, 191, 36, 0.1);
+  border: 1px solid rgba(251, 191, 36, 0.28);
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-primary);
+}
+
+.fish-bio-funfact-icon {
+  color: #fbbf24;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.fish-bio-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.fish-bio-ref-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.fish-bio-links {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.fish-bio-wiki-btn {
+  padding: 6px 10px;
+  font-size: 11.5px;
+}
+
+@media (max-width: 640px) {
+  .fish-bio-hero {
+    grid-template-columns: 1fr;
+  }
+  .fish-bio-canvas-wrap {
+    padding: 4px 0;
+  }
+  .fish-bio-facts {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* iOS / iPadOS Safe-Area & Touch Ergonomics */
+html,
+body {
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+.aquarium-canvas-interactive,
+.btn,
+.hud-timer-pill,
+.hud-level-bar,
+.aquarium-spawn-chip {
+  touch-action: manipulation;
+}
+
+.top-hud {
+  padding-top: env(safe-area-inset-top, 0px);
+  height: calc(48px + env(safe-area-inset-top, 0px));
+  padding-left: max(14px, env(safe-area-inset-left, 0px));
+  padding-right: max(14px, env(safe-area-inset-right, 0px));
+}
+
+.aquarium-spawn-dock {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.aquarium-spawn-meta {
+  padding-left: max(18px, env(safe-area-inset-left, 0px));
+  padding-right: max(18px, env(safe-area-inset-right, 0px));
+}
+
+.modal-card,
+.drawer-panel {
+  -webkit-overflow-scrolling: touch;
+}
+
+/* --------------------------------------------------------------------------
+   Segmented Work Mode Switcher (安静模式 / 专注模式) & Mode Cards
+   -------------------------------------------------------------------------- */
+
+.mode-switch-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.52);
+  border: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+[data-mode='light'] .mode-switch-pill {
+  background: rgba(226, 232, 240, 0.72);
+}
+
+.mode-switch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.mode-switch-btn:hover:not(.is-active) {
+  color: var(--text-primary);
+}
+
+.mode-switch-btn.is-active.is-quiet-mode {
+  background: rgba(16, 185, 129, 0.2);
+  border-color: rgba(52, 211, 153, 0.45);
+  color: #6ee7b7;
+  box-shadow: 0 2px 10px rgba(16, 185, 129, 0.18);
+}
+
+.mode-switch-btn.is-active.is-focus-mode {
+  background: rgba(56, 189, 248, 0.2);
+  border-color: rgba(56, 189, 248, 0.5);
+  color: #7dd3fc;
+  box-shadow: 0 2px 10px rgba(56, 189, 248, 0.2);
+}
+
+[data-mode='light'] .mode-switch-btn.is-active.is-quiet-mode {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(5, 150, 105, 0.4);
+  color: #047857;
+}
+
+[data-mode='light'] .mode-switch-btn.is-active.is-focus-mode {
+  background: rgba(14, 165, 233, 0.16);
+  border-color: rgba(2, 132, 199, 0.42);
+  color: #0369a1;
+}
+
+.mode-card-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  text-align: left;
+  white-space: normal;
+  gap: 4px;
+  padding: 10px 11px;
+  height: auto;
+}
+
+.mode-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.mode-card-desc {
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 1180px) {
+  .brand-name {
+    display: none;
+  }
+}
+
+@media (max-width: 680px) {
+  .mode-switch-btn {
+    padding: 0 7px;
+    font-size: 10.5px;
+  }
+  .aquarium-focus-hint {
+    display: none;
+  }
+}
+
+.aquarium-spawn-dock.is-focus-minimal {
+  padding-bottom: max(4px, env(safe-area-inset-bottom, 0px));
+}
+
+.aquarium-focus-hint {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 500;
+  color: rgba(186, 230, 253, 0.7);
+  letter-spacing: 0.01em;
+}
+
+[data-mode='light'] .aquarium-focus-hint {
+  color: rgba(15, 23, 42, 0.62);
+}
+
+/* --------------------------------------------------------------------------
+   iPhone / Narrow Mobile Responsive HUD (Two-Row Zero-Overlap Layout)
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 720px) {
+  .top-hud {
+    height: auto;
+    min-height: calc(44px + env(safe-area-inset-top, 0px));
+    padding: max(6px, env(safe-area-inset-top, 0px)) max(10px, env(safe-area-inset-right, 0px)) 6px max(10px, env(safe-area-inset-left, 0px));
+    flex-wrap: wrap;
+    row-gap: 6px;
+    column-gap: 6px;
+    justify-content: space-between;
+  }
+
+  .brand-group {
+    order: 1;
+    flex: 1 1 auto;
+    gap: 6px;
+  }
+
+  .hud-center-cluster {
+    order: 2;
+    flex: 0 0 auto;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+
+  .hud-actions {
+    order: 3;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+  }
+
+  .hud-divider,
+  .hud-fullscreen-btn {
+    display: none;
+  }
+
+  .start-btn {
+    height: 30px;
+    padding: 0 10px;
+    font-size: 11.5px;
+    gap: 4px;
+  }
+
+  .hud-catalog-btn {
+    height: 30px;
+    padding: 0 8px;
+    font-size: 11px;
+    gap: 4px;
+  }
+
+  .hud-icon-btn {
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+  }
+
+  .hud-timer-pill {
+    height: 30px;
+    padding: 0 8px;
+    gap: 4px;
+  }
+
+  .hud-timer-val {
+    font-size: 12px;
+  }
+
+  .toast-banner {
+    top: calc(90px + env(safe-area-inset-top, 0px));
+    left: 12px;
+    right: 12px;
+    transform: none;
+    max-width: calc(100vw - 24px);
+    justify-content: center;
+  }
+}
+
+@media (max-width: 640px) {
+  .hud-timer-popover {
+    position: fixed;
+    top: calc(88px + env(safe-area-inset-top, 0px));
+    left: 12px;
+    right: 12px;
+    width: auto;
+    transform: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .brand-logo {
+    display: none;
+  }
+
+  .mode-switch-btn {
+    height: 26px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+
+  .source-chip {
+    padding: 3px 6px;
+    font-size: 10.5px;
+  }
+
+  .aquarium-spawn-meta {
+    padding: 12px max(10px, env(safe-area-inset-right, 0px)) 6px max(10px, env(safe-area-inset-left, 0px));
+    gap: 8px;
+  }
+
+  .aquarium-spawn-event {
+    font-size: 11px;
+  }
+
+  .aquarium-spawn-label {
+    font-size: 10.5px;
+  }
+
+  .aquarium-spawn-sec {
+    font-size: 14px;
+  }
+}
+
+
+/* ==========================================================================
+   Blue Hole Bioluminescent Glass — Stitch Direction A (Marine Lab)
+   Unified Upgrade: Floating Ribbon HUD, Bottom Telemetry & LiveWaveStrip,
+   Marinca Encyclopedia Split Modal & FishBioModal IUCN Card
+   ========================================================================== */
+
+.tabular-nums {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+/* --------------------------------------------------------------------------
+   1. Direction A Top Floating Marine Lab Ribbon HUD
+   -------------------------------------------------------------------------- */
+
+.top-hud.marine-lab-hud {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top, 12px));
+  left: 0;
+  right: 0;
+  z-index: 32;
+  height: auto;
+  min-height: 0;
+  padding: 0 max(18px, env(safe-area-inset-right, 18px)) 0 max(18px, env(safe-area-inset-left, 18px));
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  pointer-events: none;
+}
+
+.marine-lab-ribbon {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 1560px;
+  margin: 0 auto;
+  min-height: 44px;
+  padding: 5px 14px;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  background: var(--bg-glass-lab);
+  border: 1px solid var(--border-lab);
+  box-shadow: var(--shadow-md);
+  backdrop-filter: blur(10px) saturate(118%);
+  -webkit-backdrop-filter: blur(10px) saturate(118%);
+}
+
+.marine-lab-ribbon .brand-group {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-shrink: 0;
+}
+
+.marine-lab-ribbon .brand-logo {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  color: var(--accent-cyan);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.2);
+}
+
+[data-mode='light'] .marine-lab-ribbon .brand-logo {
+  background: rgba(2, 132, 199, 0.12);
+  border-color: rgba(2, 132, 199, 0.3);
+}
+
+.marine-lab-ribbon .brand-name {
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.hud-lab-sep {
+  display: inline-block;
+  width: 1px;
+  height: 14px;
+  flex-shrink: 0;
+  background: var(--border-lab);
+}
+
+.marine-lab-ribbon .mode-switch-pill {
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(5, 16, 28, 0.45);
+  border: 1px solid rgba(186, 230, 253, 0.18);
+  gap: 2px;
+}
+
+[data-mode='light'] .marine-lab-ribbon .mode-switch-pill {
+  background: rgba(219, 234, 246, 0.72);
+  border-color: rgba(2, 132, 199, 0.18);
+}
+
+.marine-lab-ribbon .mode-switch-btn {
+  height: 24px;
+  padding: 0 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.marine-lab-ribbon .mode-switch-btn.is-active.is-quiet-mode {
+  background: rgba(56, 189, 248, 0.2);
+  border-color: rgba(56, 189, 248, 0.46);
+  color: var(--accent-aqua);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.2);
+}
+
+.marine-lab-ribbon .mode-switch-btn.is-active.is-focus-mode {
+  background: rgba(45, 212, 191, 0.2);
+  border-color: rgba(45, 212, 191, 0.48);
+  color: #5eead4;
+  box-shadow: 0 0 10px rgba(45, 212, 191, 0.2);
+}
+
+[data-mode='light'] .marine-lab-ribbon .mode-switch-btn.is-active.is-quiet-mode {
+  background: rgba(2, 132, 199, 0.15);
+  border-color: rgba(2, 132, 199, 0.42);
+  color: #0369a1;
+  box-shadow: none;
+}
+
+[data-mode='light'] .marine-lab-ribbon .mode-switch-btn.is-active.is-focus-mode {
+  background: rgba(13, 148, 136, 0.15);
+  border-color: rgba(13, 148, 136, 0.42);
+  color: #0f766e;
+  box-shadow: none;
+}
+
+.marine-lab-ribbon .source-chip {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: transparent;
+  border: 1px solid transparent;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--accent-aqua);
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.marine-lab-ribbon .source-chip:hover {
+  background: rgba(186, 230, 253, 0.09);
+  border-color: var(--border-lab);
+}
+
+.marine-lab-ribbon .source-chip.is-live .source-dot {
+  width: 6px;
+  height: 6px;
+  background: var(--accent-quiet);
+  box-shadow: 0 0 8px var(--accent-quiet);
+}
+
+.marine-lab-ribbon .source-chip.is-warn {
+  color: #fcd34d;
+}
+
+.marine-lab-ribbon .source-chip.is-danger {
+  color: #fda4af;
+}
+
+[data-mode='light'] .marine-lab-ribbon .source-chip.is-live {
+  color: #0369a1;
+}
+
+/* Center Telemetry Cluster */
+.marine-lab-ribbon .hud-center-cluster {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+
+.marine-lab-ribbon .hud-level-bar {
+  flex: 0 1 250px;
+  min-width: 175px;
+  max-width: 268px;
+  height: 30px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.marine-lab-ribbon .hud-level-bar:hover {
+  background: rgba(186, 230, 253, 0.08);
+  border-color: var(--border-subtle);
+}
+
+[data-mode='light'] .marine-lab-ribbon .hud-level-bar:hover {
+  background: rgba(2, 132, 199, 0.07);
+}
+
+.marine-lab-ribbon .hud-level-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.hud-level-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.hud-level-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.marine-lab-ribbon .hud-level-pts {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--accent-aqua);
+  opacity: 0.88;
+  white-space: nowrap;
+}
+
+.marine-lab-ribbon .hud-level-track {
+  width: 100%;
+  height: 2.5px;
+  border-radius: 999px;
+  background: rgba(186, 230, 253, 0.16);
+  overflow: hidden;
+}
+
+[data-mode='light'] .marine-lab-ribbon .hud-level-track {
+  background: rgba(12, 42, 66, 0.12);
+}
+
+.marine-lab-ribbon .hud-level-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
+
+.marine-lab-ribbon .hud-timer-pill {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: transparent;
+  border: 1px solid transparent;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.marine-lab-ribbon .hud-timer-pill:hover,
+.marine-lab-ribbon .hud-timer-pill.is-open {
+  background: rgba(186, 230, 253, 0.1);
+  border-color: var(--border-lab);
+}
+
+[data-mode='light'] .marine-lab-ribbon .hud-timer-pill:hover,
+[data-mode='light'] .marine-lab-ribbon .hud-timer-pill.is-open {
+  background: rgba(2, 132, 199, 0.08);
+}
+
+.marine-lab-ribbon .hud-timer-val {
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.marine-lab-ribbon .hud-timer-streak {
+  font-size: 11px;
+  font-weight: 500;
+  border-left: 0;
+  padding-left: 2px;
+  color: var(--accent-quiet);
+  white-space: nowrap;
+}
+
+/* Right Action & 4-Icon Utility Cluster */
+.marine-lab-ribbon .hud-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.marine-lab-ribbon .start-btn {
+  height: 29px;
+  padding: 0 13px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.marine-lab-ribbon .start-btn.is-running {
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.48);
+  color: var(--text-primary);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.22);
+}
+
+.marine-lab-ribbon .start-btn.is-running svg {
+  color: var(--accent-cyan);
+}
+
+.marine-lab-ribbon .start-btn.is-running:hover {
+  background: rgba(56, 189, 248, 0.24);
+  border-color: rgba(125, 211, 252, 0.68);
+}
+
+[data-mode='light'] .marine-lab-ribbon .start-btn.is-running {
+  background: rgba(2, 132, 199, 0.12);
+  border-color: rgba(2, 132, 199, 0.42);
+  color: #0369a1;
+  box-shadow: none;
+}
+
+.marine-lab-ribbon .hud-catalog-btn {
+  height: 29px;
+  padding: 0 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  gap: 5px;
+  background: rgba(5, 16, 28, 0.36);
+  border: 1px solid var(--border-lab);
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.marine-lab-ribbon .hud-catalog-btn:hover {
+  background: rgba(186, 230, 253, 0.12);
+  border-color: rgba(125, 211, 252, 0.48);
+}
+
+[data-mode='light'] .marine-lab-ribbon .hud-catalog-btn {
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--text-primary);
+}
+
+.hud-catalog-count {
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--accent-aqua);
+}
+
+.hud-tools-dock {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.marine-lab-ribbon .hud-icon-btn {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.marine-lab-ribbon .hud-icon-btn:hover {
+  background: rgba(186, 230, 253, 0.12);
+  border-color: transparent;
+  color: var(--text-primary);
+  transform: none;
+}
+
+[data-mode='light'] .marine-lab-ribbon .hud-icon-btn:hover {
+  background: rgba(2, 132, 199, 0.1);
+}
+
+.marine-lab-ribbon .hud-icon-btn.is-active {
+  color: var(--accent-aqua);
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.34);
+}
+
+[data-mode='light'] .marine-lab-ribbon .hud-icon-btn.is-active {
+  color: #0284c7;
+  background: rgba(2, 132, 199, 0.13);
+  border-color: rgba(2, 132, 199, 0.32);
+}
+
+.hud-icon-badge-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--accent-warn);
+  box-shadow: 0 0 6px var(--accent-warn);
+}
+
+/* Quick Tools & Settings Popover */
+.hud-tools-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.hud-tools-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 52;
+  width: 284px;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--bg-surface-strong);
+  border: 1px solid var(--border-lab);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  animation: modalRise 0.16s ease both;
+}
+
+.hud-tools-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.hud-tools-pop-head small {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--accent-cyan);
+}
+
+.hud-tool-row,
+.hud-tool-theme-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 9px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  background: var(--bg-inset);
+  color: var(--text-primary);
+  text-align: left;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.hud-tool-row {
+  cursor: pointer;
+}
+
+.hud-tool-row:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-subtle);
+}
+
+.hud-tool-row-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.hud-tool-row-left > span {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.hud-tool-row-left strong {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.hud-tool-row-left small {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-tool-icon {
+  flex-shrink: 0;
+}
+
+.hud-tool-icon.is-cyan {
+  color: var(--accent-cyan);
+}
+
+.hud-tool-icon.is-emerald {
+  color: var(--accent-quiet);
+}
+
+.hud-tool-icon.is-amber {
+  color: var(--accent-warn);
+}
+
+.hud-tool-icon.is-muted {
+  color: var(--text-muted);
+}
+
+.hud-tool-kbd {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.hud-tool-state-pill {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.hud-tool-state-pill.is-on {
+  background: var(--accent-quiet-soft);
+  color: var(--accent-quiet);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+}
+
+.hud-tool-state-pill.is-off {
+  background: var(--accent-warn-soft);
+  color: var(--accent-warn);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+}
+
+.hud-theme-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.hud-theme-switch span {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.hud-theme-switch span.is-selected {
+  background: rgba(56, 189, 248, 0.22);
+  color: var(--accent-cyan);
+}
+
+.hud-tools-divider {
+  height: 1px;
+  margin: 2px 0;
+  background: var(--border-subtle);
+}
+
+.hud-tool-row--settings {
+  background: rgba(56, 189, 248, 0.08);
+  border-color: rgba(56, 189, 248, 0.2);
+}
+
+.hud-tool-row--settings:hover {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.4);
+}
+
+.hud-tool-arrow {
+  color: var(--accent-cyan);
+  flex-shrink: 0;
+}
+
+/* Floating Toast & Mic Error Banner beneath Top Ribbon */
+.toast-banner {
+  top: calc(64px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  padding: 8px 18px;
+  background: var(--bg-surface-strong);
+  border: 1px solid var(--border-lab);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-md);
+  white-space: nowrap;
+  max-width: min(92vw, 720px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mic-error-banner {
+  position: fixed;
+  top: calc(64px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 28;
+  width: min(860px, calc(100vw - 36px));
+  padding: 9px 14px;
+  border-radius: 14px;
+  background: rgba(68, 16, 28, 0.86);
+  border: 1px solid rgba(251, 113, 133, 0.42);
+  color: #ffe4e6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12.5px;
+  flex-wrap: wrap;
+  box-shadow: var(--shadow-md);
+}
+
+[data-mode='light'] .mic-error-banner {
+  background: rgba(255, 241, 242, 0.94);
+  border-color: rgba(225, 29, 72, 0.35);
+  color: #881337;
+}
+
+.mic-error-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.mic-error-switch-btn {
+  padding: 5px 11px;
+  font-size: 11.5px;
+  border-radius: 999px;
+}
+
+.mic-error-close-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+}
+
+/* --------------------------------------------------------------------------
+   2. Direction A Floating Bottom Gather Bar & Collapsible LiveWaveStrip
+   -------------------------------------------------------------------------- */
+
+.aquarium-spawn-dock {
+  position: fixed;
+  left: max(18px, env(safe-area-inset-left, 18px));
+  right: max(18px, env(safe-area-inset-right, 18px));
+  bottom: max(12px, env(safe-area-inset-bottom, 12px));
+  max-width: 1560px;
+  margin: 0 auto;
+  z-index: 21;
+  pointer-events: auto;
+  padding: 7px 14px 8px;
+  border-radius: 12px;
+  background: var(--bg-glass-lab);
+  border: 1px solid var(--border-lab);
+  box-shadow: var(--shadow-md);
+  backdrop-filter: blur(10px) saturate(118%);
+  -webkit-backdrop-filter: blur(10px) saturate(118%);
+  transition: bottom 0.24s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.2s ease;
+}
+
+[data-mode='light'] .aquarium-spawn-dock {
+  background: var(--bg-glass-lab);
+}
+
+.app-shell.has-live-wave .aquarium-spawn-dock {
+  bottom: calc(max(12px, env(safe-area-inset-bottom, 12px)) + 109px);
+}
+
+.aquarium-spawn-dock.is-focus-minimal {
+  padding: 7px 14px;
+}
+
+.aquarium-spawn-meta {
+  padding: 0 0 6px;
+  gap: 12px;
+}
+
+.aquarium-spawn-dock.is-focus-minimal .aquarium-spawn-meta {
+  padding-bottom: 0;
+}
+
+.aquarium-spawn-event {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-primary);
+  text-shadow: none;
+}
+
+.aquarium-spawn-dock.is-alert .aquarium-spawn-event {
+  color: var(--accent-warn);
+}
+
+.aquarium-spawn-dock.is-panic .aquarium-spawn-event {
+  color: var(--accent-danger);
+}
+
+.aquarium-spawn-chip {
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(5, 16, 28, 0.36);
+  color: var(--accent-aqua);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+[data-mode='light'] .aquarium-spawn-chip {
+  background: rgba(255, 255, 255, 0.72);
+  border-color: rgba(2, 132, 199, 0.2);
+  color: #0369a1;
+}
+
+.aquarium-spawn-right {
+  gap: 5px;
+  align-items: center;
+  text-shadow: none;
+}
+
+.aquarium-spawn-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+[data-mode='light'] .aquarium-spawn-spark {
+  color: #0284c7;
+}
+
+.aquarium-spawn-sec {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent-aqua);
+  letter-spacing: 0;
+}
+
+[data-mode='light'] .aquarium-spawn-sec {
+  color: #0284c7;
+}
+
+.aquarium-spawn-total {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.aquarium-spawn-track {
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(186, 230, 253, 0.16);
+  border-top: 0;
+}
+
+[data-mode='light'] .aquarium-spawn-track {
+  background: rgba(12, 42, 66, 0.12);
+}
+
+.aquarium-spawn-ticks {
+  opacity: 0.45;
+}
+
+.aquarium-spawn-fill {
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38bdf8 0%, #2dd4bf 100%);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.65);
+}
+
+.aquarium-spawn-fill::after {
+  width: 14px;
+}
+
+/* Floating Collapsible LiveWaveStrip */
+.live-wave.marine-lab-wave {
+  position: fixed;
+  left: max(18px, env(safe-area-inset-left, 18px));
+  right: max(18px, env(safe-area-inset-right, 18px));
+  bottom: max(12px, env(safe-area-inset-bottom, 12px));
+  max-width: 1560px;
+  margin: 0 auto;
+  z-index: 22;
+  padding: 7px 14px 8px;
+  border-radius: 14px;
+  background: var(--bg-glass-lab);
+  border: 1px solid var(--border-lab);
+  box-shadow: var(--shadow-md);
+  backdrop-filter: blur(10px) saturate(118%);
+  -webkit-backdrop-filter: blur(10px) saturate(118%);
+}
+
+[data-mode='light'] .live-wave.marine-lab-wave {
+  background: var(--bg-glass-lab);
+}
+
+.live-wave.marine-lab-wave .live-wave-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 24px;
+}
+
+.live-wave-left,
+.live-wave-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.live-wave-right {
+  flex-shrink: 0;
+}
+
+.live-wave.marine-lab-wave .live-wave-title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--text-primary);
+}
+
+.live-wave.marine-lab-wave .live-wave-window {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.live-wave.marine-lab-wave .live-wave-legend {
+  gap: 10px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.live-wave.marine-lab-wave .live-wave-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+[data-mode='light'] .live-wave.marine-lab-wave .live-wave-legend .is-warn {
+  color: #b45309;
+}
+
+[data-mode='light'] .live-wave.marine-lab-wave .live-wave-legend .is-danger {
+  color: #be123c;
+}
+
+.live-wave-dash {
+  display: inline-block;
+  width: 11px;
+  height: 0;
+  border-top: 1.5px dashed currentColor;
+}
+
+.live-wave.marine-lab-wave .live-wave-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: rgba(5, 16, 28, 0.35);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+[data-mode='light'] .live-wave.marine-lab-wave .live-wave-mode-btn {
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.live-wave.marine-lab-wave .live-wave-mode-btn.is-detail {
+  color: var(--accent-aqua);
+  border-color: rgba(56, 189, 248, 0.36);
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.live-wave.marine-lab-wave .live-wave-mode-btn.is-cal-warn {
+  color: var(--accent-warn);
+  border-color: rgba(251, 191, 36, 0.45);
+  background: rgba(251, 191, 36, 0.12);
+}
+
+.live-wave.marine-lab-wave .live-wave-ai-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.live-wave.marine-lab-wave .live-wave-now {
+  margin-left: 0;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: transparent;
+  border: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.live-wave.marine-lab-wave .live-wave-now.is-quiet {
+  color: var(--accent-aqua);
+}
+
+[data-mode='light'] .live-wave.marine-lab-wave .live-wave-now.is-quiet {
+  color: #0284c7;
+}
+
+.live-wave.marine-lab-wave .live-wave-toggle {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  color: var(--text-secondary);
+}
+
+.live-wave.marine-lab-wave .live-wave-canvas-wrap {
+  height: 54px;
+  margin-top: 6px;
+  border-radius: 9px;
+  background: rgba(5, 16, 28, 0.32);
+  border: 1px solid rgba(186, 230, 253, 0.14);
+  overflow: hidden;
+}
+
+[data-mode='light'] .live-wave.marine-lab-wave .live-wave-canvas-wrap {
+  background: rgba(232, 245, 252, 0.65);
+  border-color: rgba(12, 42, 66, 0.1);
+}
+
+/* --------------------------------------------------------------------------
+   3. Page 2: Marinca 100-Species Encyclopedia Modal (AquariumCatalogModal)
+   -------------------------------------------------------------------------- */
+
+.marinca-modal-shell {
+  width: min(1160px, 96vw);
+  max-width: 1160px;
+  height: min(860px, 92vh);
+  max-height: 92vh;
+  padding: 0;
+  border-radius: 24px;
+  background: var(--bg-surface-strong);
+  border: 1px solid var(--border-lab);
+  box-shadow: var(--shadow-lg);
+  backdrop-filter: blur(10px) saturate(118%);
+  -webkit-backdrop-filter: blur(10px) saturate(118%);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.marinca-header {
+  padding: 16px 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  background: rgba(18, 28, 41, 0.65);
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+[data-mode='light'] .marinca-header {
+  background: rgba(235, 245, 252, 0.78);
+}
+
+.marinca-header-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.marinca-header-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  border: 1px solid;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.marinca-header-copy {
+  min-width: 0;
+}
+
+.marinca-title {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.marinca-subtitle {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.marinca-subtitle strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.marinca-subtitle strong.is-collected {
+  color: var(--accent-teal);
+}
+
+.marinca-sub-dot {
+  margin: 0 6px;
+  opacity: 0.45;
+}
+
+.marinca-header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.marinca-modal-shell .marinca-tabs {
+  margin: 0;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.marinca-modal-shell .marinca-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.16s ease;
+}
+
+.marinca-modal-shell .marinca-tab:hover:not(.is-active) {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+.marinca-modal-shell .marinca-tab.is-active {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.44);
+  color: var(--accent-cyan);
+  box-shadow: 0 2px 10px rgba(56, 189, 248, 0.15);
+}
+
+.marinca-close-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+}
+
+/* Compact Level Progress Strip */
+.marinca-level-strip {
+  padding: 12px 22px 8px;
+  flex-shrink: 0;
+}
+
+.marinca-modal-shell .marinca-level-banner {
+  margin: 0;
+  padding: 9px 14px;
+  border-radius: 13px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: nowrap;
+}
+
+.marinca-level-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.marinca-modal-shell .marinca-level-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.marinca-level-pulse {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+}
+
+.marinca-modal-shell .marinca-level-exp {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.marinca-modal-shell .marinca-level-exp strong {
+  color: var(--text-primary);
+}
+
+.marinca-level-rem {
+  font-style: normal;
+  font-weight: 700;
+  color: var(--accent-teal);
+}
+
+.marinca-level-meter {
+  flex: 0 1 260px;
+  min-width: 170px;
+  max-width: 280px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.marinca-modal-shell .marinca-exp-track {
+  flex: 1;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.16);
+  overflow: hidden;
+}
+
+.marinca-modal-shell .marinca-exp-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
+
+.marinca-level-pct {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent-cyan);
+  min-width: 34px;
+  text-align: right;
+}
+
+/* Filter Toolbar */
+.marinca-modal-shell .marinca-filter-bar {
+  margin: 0;
+  padding: 8px 22px 12px;
+  border-radius: 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  flex-shrink: 0;
+}
+
+.marinca-modal-shell .marinca-filter-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.marinca-modal-shell .marinca-search-wrap {
+  flex: 1;
+  min-width: 220px;
+  max-width: 440px;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 10px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.marinca-modal-shell .marinca-search-wrap:focus-within {
+  border-color: rgba(56, 189, 248, 0.55);
+}
+
+.marinca-search-icon {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.marinca-modal-shell .marinca-search-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+
+.marinca-modal-shell .marinca-search-input:focus {
+  background: transparent;
+  outline: none;
+}
+
+.marinca-filter-meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.marinca-switch-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.marinca-switch-input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.marinca-switch-track {
+  position: relative;
+  width: 32px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.marinca-switch-track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--text-secondary);
+  transition: transform 0.18s ease, background 0.18s ease;
+}
+
+.marinca-switch-input:checked + .marinca-switch-track {
+  background: rgba(56, 189, 248, 0.35);
+  border-color: rgba(56, 189, 248, 0.65);
+}
+
+.marinca-switch-input:checked + .marinca-switch-track::after {
+  transform: translateX(14px);
+  background: var(--accent-cyan);
+}
+
+.marinca-modal-shell .marinca-result-count {
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.marinca-modal-shell .marinca-result-count strong {
+  color: var(--text-primary);
+}
+
+.marinca-filter-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.marinca-modal-shell .marinca-pill-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.marinca-modal-shell .marinca-pill {
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.marinca-modal-shell .marinca-pill small {
+  font-size: 10.5px;
+  opacity: 0.85;
+}
+
+.marinca-modal-shell .marinca-pill:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.marinca-modal-shell .marinca-pill.is-active {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.48);
+  color: var(--accent-cyan);
+}
+
+.marinca-zone-select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.marinca-zone-icon {
+  position: absolute;
+  left: 10px;
+  color: var(--accent-cyan);
+  pointer-events: none;
+}
+
+.marinca-zone-select {
+  height: 30px;
+  padding: 0 30px 0 30px;
+  border-radius: 999px;
+  background-color: var(--bg-inset);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.marinca-zone-select:hover,
+.marinca-zone-select:focus {
+  border-color: rgba(56, 189, 248, 0.5);
+  outline: none;
+}
+
+[data-mode='light'] .marinca-zone-select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+/* Split Main Body */
+.marinca-split-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.marinca-grid-pane {
+  flex: 1;
+  min-width: 0;
+  padding: 16px 18px 18px 22px;
+  overflow-y: auto;
+}
+
+.marinca-species-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.marinca-card {
+  border-radius: 14px;
+  padding: 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+
+.marinca-card-collected {
+  cursor: pointer;
+}
+
+.marinca-card-collected:hover {
+  transform: translateY(-2px);
+  background: var(--bg-hover);
+  box-shadow: 0 12px 28px rgba(2, 10, 22, 0.34);
+}
+
+.marinca-card-collected.is-rarity-传说 {
+  box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.16), 0 8px 22px rgba(251, 191, 36, 0.08);
+}
+
+.marinca-card-thumb {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 240 / 112;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #040c17;
+  border: 1px solid rgba(148, 203, 240, 0.12);
+}
+
+.marinca-portrait-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.marinca-thumb-badge {
+  position: absolute;
+  top: 7px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  white-space: nowrap;
+}
+
+.marinca-thumb-badge--tl {
+  left: 7px;
+}
+
+.marinca-thumb-badge--tr {
+  right: 7px;
+  background: rgba(4, 12, 24, 0.78);
+}
+
+.marinca-card-info {
+  min-width: 0;
+  padding: 0 2px;
+}
+
+.marinca-card-name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.marinca-card-latin {
+  margin: 2px 0 0;
+  font-size: 11px;
+  font-style: italic;
+  color: var(--accent-cyan);
+  opacity: 0.85;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.marinca-card-foot {
+  margin-top: auto;
+  padding: 7px 2px 0;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.marinca-card-zone {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.marinca-card-visits {
+  color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Locked Uncollected Silhouette Card */
+.marinca-card-locked {
+  background: var(--bg-inset);
+  opacity: 0.84;
+}
+
+.marinca-thumb-locked {
+  display: grid;
+  place-items: center;
+  background: rgba(7, 17, 30, 0.72);
+}
+
+[data-mode='light'] .marinca-thumb-locked {
+  background: rgba(210, 228, 242, 0.55);
+}
+
+.marinca-silhouette-icon {
+  color: rgba(148, 163, 184, 0.18);
+  transform: rotate(-8deg);
+}
+
+.marinca-lock-scrim {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, rgba(5, 15, 27, 0.25) 0%, rgba(5, 15, 27, 0.45) 100%);
+}
+
+[data-mode='light'] .marinca-lock-scrim {
+  background: rgba(226, 238, 248, 0.28);
+}
+
+.marinca-lock-medallion {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
+}
+
+.is-mystery {
+  color: var(--text-muted) !important;
+  font-style: normal !important;
+  opacity: 1 !important;
+}
+
+.marinca-empty-state {
+  padding: 48px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+/* Right Side Probability Rail */
+.marinca-prob-rail {
+  width: 325px;
+  flex-shrink: 0;
+  padding: 16px 18px;
+  background: rgba(12, 22, 34, 0.55);
+  border-left: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+}
+
+[data-mode='light'] .marinca-prob-rail {
+  background: rgba(232, 244, 252, 0.65);
+}
+
+.marinca-rail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.marinca-rail-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--accent-cyan);
+}
+
+.marinca-rail-title h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.marinca-rail-expand {
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+  color: var(--accent-cyan);
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.marinca-rail-expand:hover {
+  background: var(--bg-hover);
+}
+
+.marinca-rail-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.marinca-rail-card {
+  width: 100%;
+  text-align: left;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.marinca-rail-card:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-card);
+}
+
+.marinca-rail-card.is-current {
+  background: rgba(56, 189, 248, 0.1);
+  border-color: rgba(56, 189, 248, 0.48);
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.12);
+}
+
+.marinca-rail-card.is-filtered {
+  border-color: var(--accent-teal);
+}
+
+.marinca-rail-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.marinca-rail-lvl {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.marinca-rail-cur-pill {
+  font-style: normal;
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.22);
+  color: var(--accent-cyan);
+}
+
+.marinca-rail-meta {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.marinca-prob-bar--compact {
+  height: 6px;
+  margin: 0;
+}
+
+.marinca-rail-odds {
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.marinca-rail-legend {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.marinca-rail-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+/* Full Levels Tab Scroll Pane */
+.marinca-levels-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 22px 18px;
+}
+
+.marinca-level-row-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.marinca-level-row-title strong {
+  font-size: 14px;
+}
+
+.marinca-level-depth {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.marinca-tier-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.12);
+}
+
+.marinca-level-row-stats {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.marinca-level-tagline {
+  margin: 5px 0 9px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* Modal Footer */
+.marinca-footer {
+  padding: 12px 22px;
+  border-top: 1px solid var(--border-subtle);
+  background: rgba(18, 28, 41, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+[data-mode='light'] .marinca-footer {
+  background: rgba(235, 245, 252, 0.78);
+}
+
+.marinca-reset-btn {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  padding: 6px 10px;
+}
+
+.marinca-reset-btn:hover {
+  background: var(--accent-danger-soft);
+  border-color: rgba(251, 113, 133, 0.35);
+  color: var(--accent-danger);
+}
+
+.marinca-back-btn {
+  border-radius: 999px;
+  padding: 8px 18px;
+  font-size: 12.5px;
+}
+
+/* Custom Translucent Scrollbars inside Marinca */
+.marinca-grid-pane::-webkit-scrollbar,
+.marinca-prob-rail::-webkit-scrollbar,
+.marinca-levels-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.marinca-grid-pane::-webkit-scrollbar-thumb,
+.marinca-prob-rail::-webkit-scrollbar-thumb,
+.marinca-levels-scroll::-webkit-scrollbar-thumb {
+  background: rgba(142, 213, 255, 0.2);
+  border-radius: 999px;
+}
+
+.marinca-grid-pane::-webkit-scrollbar-thumb:hover,
+.marinca-prob-rail::-webkit-scrollbar-thumb:hover,
+.marinca-levels-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(142, 213, 255, 0.38);
+}
+
+/* --------------------------------------------------------------------------
+   4. Page 3: FishBioModal — Museum-Grade Single-Screen Wikipedia Field Card
+   -------------------------------------------------------------------------- */
+
+.fish-bio-card {
+  width: min(840px, 94vw);
+  max-width: 840px;
+  padding: 20px 22px;
+  border-radius: 24px;
+  background: var(--bg-surface-strong);
+  border: 1px solid var(--border-lab);
+  box-shadow: var(--shadow-lg);
+  backdrop-filter: blur(10px) saturate(118%);
+  -webkit-backdrop-filter: blur(10px) saturate(118%);
+  gap: 14px;
+}
+
+.fish-bio-badges {
+  gap: 7px;
+  margin-bottom: 6px;
+}
+
+.fish-bio-badge {
+  padding: 3px 10px;
+  font-size: 11.5px;
+}
+
+.fish-bio-headline-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.fish-bio-name {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.fish-bio-sub {
+  margin-top: 0;
+  font-size: 13px;
+}
+
+.fish-bio-close-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* Equal-Height Panoramic Showcase + Authenticity & IUCN Card */
+.fish-bio-hero {
+  display: grid;
+  grid-template-columns: 1.38fr 1fr;
+  gap: 14px;
+  align-items: stretch;
+}
+
+.fish-bio-canvas-wrap {
+  position: relative;
+  height: 212px;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  background: #030b15;
+  box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.55);
+}
+
+.fish-bio-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.fish-bio-showcase-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(to top, rgba(3, 11, 21, 0.58) 0%, transparent 45%);
+}
+
+.fish-bio-showcase-pill {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(5, 16, 28, 0.78);
+  border: 1px solid rgba(142, 213, 255, 0.28);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #bae6fd;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.fish-bio-showcase-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #34d399;
+  box-shadow: 0 0 8px #34d399;
+}
+
+.fish-bio-reality-panel {
+  min-height: 212px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.fish-bio-reality-top {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fish-bio-reality-note {
+  font-size: 12.5px;
+  line-height: 1.58;
+  color: var(--text-secondary);
+}
+
+/* IUCN 5-Segment Visual Conservation Box */
+.fish-bio-iucn-box {
+  padding: 10px 11px;
+  border-radius: 12px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fish-bio-iucn-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.fish-bio-iucn-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  max-width: 175px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fish-bio-iucn-scale {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+}
+
+.fish-bio-iucn-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.fish-bio-iucn-bar {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+}
+
+.fish-bio-iucn-step span {
+  font-size: 9.5px;
+  color: var(--text-muted);
+}
+
+/* 2x2 Ecological Metric Cards */
+.fish-bio-facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.fish-bio-fact {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.fish-bio-fact-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  color: var(--accent-cyan);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.fish-bio-fact-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fish-bio-fact-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.fish-bio-fact strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--text-primary);
+}
+
+/* Encyclopedia Summary & Bioluminescent Trivia Callout */
+.fish-bio-section {
+  padding: 12px 14px;
+  border-radius: 13px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+}
+
+.fish-bio-summary {
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--text-secondary);
+}
+
+.fish-bio-funfact {
+  position: relative;
+  overflow: hidden;
+  padding: 11px 14px 11px 17px;
+  border-radius: 13px;
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+[data-mode='light'] .fish-bio-funfact {
+  background: rgba(14, 165, 233, 0.08);
+  border-color: rgba(2, 132, 199, 0.24);
+}
+
+.fish-bio-funfact-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3.5px;
+  background: linear-gradient(180deg, #38bdf8 0%, #2dd4bf 100%);
+}
+
+.fish-bio-funfact-icon {
+  color: var(--accent-teal);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.fish-bio-funfact-text {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-primary);
+}
+
+.fish-bio-funfact-text strong {
+  color: var(--accent-teal);
+}
+
+.fish-bio-footer {
+  padding-top: 10px;
+}
+
+.fish-bio-wiki-btn {
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+}
+
+.fish-bio-done-btn {
+  padding: 6px 16px;
+  border-radius: 999px;
+  font-size: 12px;
+}
+
+/* --------------------------------------------------------------------------
+   5. Responsive Breakpoints (16:9 Projection, Desktop, iPad, iPhone)
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 1220px) {
+  .marine-lab-ribbon .brand-name {
+    display: none;
+  }
+  .marine-lab-ribbon .hud-level-bar {
+    min-width: 155px;
+    max-width: 215px;
+  }
+  .marine-lab-ribbon .hud-timer-streak {
+    display: none;
+  }
+  .marinca-species-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1040px) {
+  .marinca-prob-rail {
+    display: none;
+  }
+  .marinca-grid-pane {
+    padding: 14px 18px;
+  }
+}
+
+@media (max-width: 920px) {
+  .marine-lab-ribbon {
+    gap: 8px;
+    padding: 5px 10px;
+  }
+  .hud-center-sep {
+    display: none;
+  }
+  .marine-lab-ribbon .hud-level-bar {
+    display: none;
+  }
+  .live-wave-legend {
+    display: none;
+  }
+  .marinca-modal-shell .marinca-level-banner {
+    flex-wrap: wrap;
+  }
+  .marinca-level-meter {
+    flex: 1 1 200px;
+    max-width: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .top-hud.marine-lab-hud {
+    top: max(8px, env(safe-area-inset-top, 8px));
+    padding: 0 max(10px, env(safe-area-inset-right, 10px)) 0 max(10px, env(safe-area-inset-left, 10px));
+  }
+
+  .marine-lab-ribbon {
+    border-radius: 18px;
+    flex-wrap: wrap;
+    row-gap: 6px;
+    padding: 7px 10px;
+  }
+
+  .marine-lab-ribbon .hud-lab-sep,
+  .marine-lab-ribbon .hud-fullscreen-btn {
+    display: none;
+  }
+
+  .marine-lab-ribbon .brand-group {
+    order: 1;
+    flex: 1 1 auto;
+  }
+
+  .marine-lab-ribbon .hud-center-cluster {
+    order: 2;
+    flex: 0 0 auto;
+    justify-content: flex-end;
+  }
+
+  .marine-lab-ribbon .hud-actions {
+    order: 3;
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .aquarium-spawn-dock,
+  .live-wave.marine-lab-wave {
+    left: max(10px, env(safe-area-inset-left, 10px));
+    right: max(10px, env(safe-area-inset-right, 10px));
+    bottom: max(8px, env(safe-area-inset-bottom, 8px));
+    padding: 6px 10px 7px;
+  }
+
+  .app-shell.has-live-wave .aquarium-spawn-dock {
+    bottom: calc(max(8px, env(safe-area-inset-bottom, 8px)) + 102px);
+  }
+
+  .live-wave-window,
+  .live-wave-ai-pill {
+    display: none;
+  }
+
+  .toast-banner {
+    top: calc(96px + env(safe-area-inset-top, 0px));
+  }
+
+  .hud-tools-popover {
+    position: fixed;
+    top: calc(94px + env(safe-area-inset-top, 0px));
+    left: 12px;
+    right: 12px;
+    width: auto;
+  }
+
+  .marinca-modal-shell {
+    height: 94vh;
+    border-radius: 18px;
+  }
+
+  .marinca-header,
+  .marinca-level-strip,
+  .marinca-modal-shell .marinca-filter-bar,
+  .marinca-footer {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
+  .marinca-species-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .fish-bio-hero {
+    grid-template-columns: 1fr;
+  }
+
+  .fish-bio-canvas-wrap {
+    height: 185px;
+  }
+
+  .fish-bio-reality-panel {
+    min-height: 0;
+  }
+
+  .fish-bio-facts {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   3D Zero-Copy 3-Layer Aquarium Stage & 360° Interactive Bio Showcase
+   -------------------------------------------------------------------------- */
+
+.aquarium-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.aquarium-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.aquarium-bg-canvas {
+  z-index: 1;
+  pointer-events: none;
+}
+
+.aquarium-single-canvas {
+  z-index: 1;
+}
+
+.aquarium-3d-canvas {
+  z-index: 2;
+  pointer-events: none;
+}
+
+.aquarium-fg-canvas {
+  z-index: 3;
+}
+
+.aquarium-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0) 32%, rgba(0, 5, 12, 0.46) 100%);
+}
+
+[data-mode='light'] .aquarium-vignette {
+  background: radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0) 34%, rgba(2, 26, 43, 0.22) 100%);
+}
+
+.aquarium-depth-ruler {
+  position: absolute;
+  top: 72px;
+  bottom: 96px;
+  right: 22px;
+  z-index: 4;
+  pointer-events: none;
+  width: 168px;
+}
+
+.aquarium-depth-track {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 1.5px;
+  background: rgba(186, 230, 253, 0.2);
+}
+
+[data-mode='light'] .aquarium-depth-track {
+  background: rgba(15, 23, 42, 0.22);
+}
+
+.aquarium-depth-tick {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.aquarium-depth-label {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: rgba(148, 163, 184, 0.4);
+  line-height: 1;
+}
+
+[data-mode='light'] .aquarium-depth-label {
+  color: rgba(15, 23, 42, 0.36);
+}
+
+.aquarium-depth-tick.is-reached .aquarium-depth-label {
+  color: rgba(224, 242, 254, 0.64);
+}
+
+[data-mode='light'] .aquarium-depth-tick.is-reached .aquarium-depth-label {
+  color: rgba(15, 23, 42, 0.68);
+}
+
+.aquarium-depth-tick.is-current .aquarium-depth-label {
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.aquarium-depth-line {
+  width: 8px;
+  height: 1.2px;
+  border-radius: 1px;
+}
+
+.aquarium-depth-tick.is-current .aquarium-depth-line {
+  width: 12px;
+  height: 2.4px;
+}
+
+.aquarium-depth-dot {
+  width: 8px;
+  height: 8px;
+  margin-right: -3.2px;
+  border-radius: 999px;
+}
+
+@media (max-width: 679px) {
+  .aquarium-depth-ruler {
+    display: none;
+  }
+}
+
+.fish-bio-3d-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  isolation: isolate;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.fish-bio-3d-stage:active,
+.fish-bio-3d-stage.is-dragging {
+  cursor: grabbing;
+}
+
+.fish-bio-bg-canvas,
+.fish-bio-gl-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.fish-bio-bg-canvas {
+  z-index: 0;
+}
+
+.fish-bio-gl-canvas {
+  z-index: 1;
+}
+
+.fish-bio-drag-hint {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  z-index: 2;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(5, 16, 28, 0.72);
+  border: 1px solid rgba(142, 213, 255, 0.24);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: rgba(186, 230, 253, 0.9);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* --------------------------------------------------------------------------
+   Adaptive Graphics Quality Switcher & Zero-Blur Fast Compositor Tier Rules
+   -------------------------------------------------------------------------- */
+
+.hud-perf-section {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px 9px;
+  border-radius: 11px;
+  background: var(--bg-inset);
+  border: 1px solid transparent;
+}
+
+.hud-perf-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hud-perf-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.hud-perf-btn {
+  padding: 5px 4px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.hud-perf-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.hud-perf-btn.is-active {
+  background: rgba(52, 211, 153, 0.18);
+  border-color: rgba(52, 211, 153, 0.5);
+  color: var(--accent-quiet);
+}
+
+.settings-perf-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(52, 211, 153, 0.14);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  color: var(--accent-quiet);
+}
+
+.settings-perf-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.settings-perf-btn {
+  padding: 8px 10px;
+}
+
+/* Disable costly CSS backdrop-filter compositing on Baked-3D & Lite-2D tiers
+   while maintaining crisp, high-opacity frosted marine-lab surfaces */
+[data-perf='baked-3d'] .glass-panel,
+[data-perf='lite-2d'] .glass-panel,
+[data-perf='baked-3d'] .marine-lab-ribbon,
+[data-perf='lite-2d'] .marine-lab-ribbon,
+[data-perf='baked-3d'] .aquarium-spawn-dock,
+[data-perf='lite-2d'] .aquarium-spawn-dock,
+[data-perf='baked-3d'] .live-wave.marine-lab-wave,
+[data-perf='lite-2d'] .live-wave.marine-lab-wave,
+[data-perf='baked-3d'] .hud-tools-popover,
+[data-perf='lite-2d'] .hud-tools-popover,
+[data-perf='baked-3d'] .hud-timer-popover,
+[data-perf='lite-2d'] .hud-timer-popover,
+[data-perf='baked-3d'] .marinca-modal-shell,
+[data-perf='lite-2d'] .marinca-modal-shell,
+[data-perf='baked-3d'] .fish-bio-card,
+[data-perf='lite-2d'] .fish-bio-card,
+[data-perf='baked-3d'] .modal-backdrop,
+[data-perf='lite-2d'] .modal-backdrop,
+[data-perf='baked-3d'] .modal-card,
+[data-perf='lite-2d'] .modal-card,
+[data-perf='baked-3d'] .drawer-panel,
+[data-perf='lite-2d'] .drawer-panel,
+[data-perf='baked-3d'] .toast-banner,
+[data-perf='lite-2d'] .toast-banner,
+[data-perf='baked-3d'] .marinca-thumb-badge,
+[data-perf='lite-2d'] .marinca-thumb-badge,
+[data-perf='baked-3d'] .fish-bio-showcase-pill,
+[data-perf='lite-2d'] .fish-bio-showcase-pill,
+[data-perf='baked-3d'] .fish-bio-drag-hint,
+[data-perf='lite-2d'] .fish-bio-drag-hint {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+[data-perf='baked-3d'] .marine-lab-ribbon,
+[data-perf='lite-2d'] .marine-lab-ribbon,
+[data-perf='baked-3d'] .aquarium-spawn-dock,
+[data-perf='lite-2d'] .aquarium-spawn-dock,
+[data-perf='baked-3d'] .live-wave.marine-lab-wave,
+[data-perf='lite-2d'] .live-wave.marine-lab-wave {
+  background: rgba(6, 18, 32, 0.88);
+}
+
+[data-mode='light'][data-perf='baked-3d'] .marine-lab-ribbon,
+[data-mode='light'][data-perf='lite-2d'] .marine-lab-ribbon,
+[data-mode='light'][data-perf='baked-3d'] .aquarium-spawn-dock,
+[data-mode='light'][data-perf='lite-2d'] .aquarium-spawn-dock,
+[data-mode='light'][data-perf='baked-3d'] .live-wave.marine-lab-wave,
+[data-mode='light'][data-perf='lite-2d'] .live-wave.marine-lab-wave {
+  background: rgba(244, 251, 255, 0.94);
+}
+
+[data-perf='baked-3d'] .hud-tools-popover,
+[data-perf='lite-2d'] .hud-tools-popover,
+[data-perf='baked-3d'] .hud-timer-popover,
+[data-perf='lite-2d'] .hud-timer-popover,
+[data-perf='baked-3d'] .marinca-modal-shell,
+[data-perf='lite-2d'] .marinca-modal-shell,
+[data-perf='baked-3d'] .fish-bio-card,
+[data-perf='lite-2d'] .fish-bio-card {
+  background: rgba(8, 19, 34, 0.97);
+}
+
+[data-mode='light'][data-perf='baked-3d'] .hud-tools-popover,
+[data-mode='light'][data-perf='lite-2d'] .hud-tools-popover,
+[data-mode='light'][data-perf='baked-3d'] .hud-timer-popover,
+[data-mode='light'][data-perf='lite-2d'] .hud-timer-popover,
+[data-mode='light'][data-perf='baked-3d'] .marinca-modal-shell,
+[data-mode='light'][data-perf='lite-2d'] .marinca-modal-shell,
+[data-mode='light'][data-perf='baked-3d'] .fish-bio-card,
+[data-mode='light'][data-perf='lite-2d'] .fish-bio-card {
+  background: rgba(248, 252, 255, 0.98);
+}
+

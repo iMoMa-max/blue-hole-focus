@@ -46,6 +46,7 @@ export const LiveWaveStrip: React.FC<LiveWaveStripProps> = ({
 
   const minSample = values.length > 0 ? Math.min(...values) : currentDb;
   const maxSample = values.length > 0 ? Math.max(...values) : currentDb;
+  const isLight = settings.displayMode === 'light';
 
   useEffect(() => {
     if (!visible) return;
@@ -70,10 +71,10 @@ export const LiveWaveStrip: React.FC<LiveWaveStripProps> = ({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
 
-      const padL = 42;
-      const padR = 14;
-      const padT = 8;
-      const padB = 10;
+      const padL = 38;
+      const padR = 12;
+      const padT = 6;
+      const padB = 7;
       const plotW = w - padL - padR;
       const plotH = h - padT - padB;
       const baseline = settings.baselineDb;
@@ -83,24 +84,23 @@ export const LiveWaveStrip: React.FC<LiveWaveStripProps> = ({
         const activeBands = bands && bands.length > 0 ? bands : Array(20).fill(0.05);
         const mirrored = [...activeBands].reverse().concat(activeBands);
         const barCount = mirrored.length;
-        const slotW = (w - 28) / barCount;
-        const barW = Math.max(2, slotW * 0.64);
+        const slotW = (w - 24) / barCount;
+        const barW = Math.max(2, slotW * 0.62);
         const midY = h * 0.52;
 
-        // Subtle center baseline
-        ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+        ctx.strokeStyle = isLight ? 'rgba(15, 34, 51, 0.14)' : 'rgba(186, 230, 253, 0.16)';
         ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.moveTo(14, midY);
-        ctx.lineTo(w - 14, midY);
+        ctx.moveTo(12, midY);
+        ctx.lineTo(w - 12, midY);
         ctx.stroke();
 
         for (let i = 0; i < barCount; i += 1) {
           const val = Math.min(1, Math.max(0.03, mirrored[i] ?? 0.04));
           const halfH = Math.max(2, val * (h * 0.42));
-          const x = 14 + i * slotW + (slotW - barW) * 0.5;
+          const x = 12 + i * slotW + (slotW - barW) * 0.5;
           const grad = ctx.createLinearGradient(0, midY - halfH, 0, midY + halfH);
-          const peakHue = val > 0.65 ? '#f472b6' : val > 0.35 ? '#fbbf24' : '#38bdf8';
+          const peakHue = val > 0.65 ? '#fb7185' : val > 0.35 ? '#fbbf24' : '#38bdf8';
           grad.addColorStop(0, peakHue);
           grad.addColorStop(0.5, 'rgba(52, 211, 153, 0.72)');
           grad.addColorStop(1, peakHue);
@@ -108,21 +108,20 @@ export const LiveWaveStrip: React.FC<LiveWaveStripProps> = ({
           ctx.fillRect(x, midY - halfH, barW, halfH * 2);
         }
 
-        // Triggered oscilloscope ribbon across the center
         const wave = telemetry?.wave ?? [];
         if (wave.length >= 2) {
           ctx.beginPath();
           for (let i = 0; i < wave.length; i += 1) {
-            const px = 14 + (i / (wave.length - 1)) * (w - 28);
+            const px = 12 + (i / (wave.length - 1)) * (w - 24);
             const py = midY - wave[i] * (h * 0.38);
             if (i === 0) ctx.moveTo(px, py);
             else ctx.lineTo(px, py);
           }
           const scopeColor = classification?.color ?? '#38bdf8';
           ctx.strokeStyle = scopeColor;
-          ctx.lineWidth = 2;
+          ctx.lineWidth = 1.75;
           ctx.shadowColor = scopeColor;
-          ctx.shadowBlur = 8;
+          ctx.shadowBlur = 7;
           ctx.stroke();
           ctx.shadowBlur = 0;
         }
@@ -133,7 +132,6 @@ export const LiveWaveStrip: React.FC<LiveWaveStripProps> = ({
       let minDb: number;
       let maxDb: number;
       if (zoomMode === 'detail' && values.length >= 2) {
-        // Ultra-tight auto-zoom (~8 dB minimum span over 70px => ~8.7px per 1 dB)
         minDb = Math.max(10, Math.floor(minSample) - 1);
         maxDb = Math.max(minDb + 8, Math.ceil(maxSample) + 1);
       } else {
@@ -147,7 +145,7 @@ export const LiveWaveStrip: React.FC<LiveWaveStripProps> = ({
         plotH -
         ((Math.min(maxDb, Math.max(minDb, db)) - minDb) / span) * plotH;
 
-      // Draw 1 dB ruler lines in detail mode (or 5 dB steps in overview)
+      // Laboratory coordinate ticks
       const stepDb = zoomMode === 'detail' && span <= 24 ? 1 : 5;
       const labelEvery =
         zoomMode === 'detail'
@@ -163,8 +161,12 @@ export const LiveWaveStrip: React.FC<LiveWaveStripProps> = ({
         const y = toY(dbTick);
         const isMajor = dbTick % labelEvery === 0;
         ctx.strokeStyle = isMajor
-          ? 'rgba(148, 163, 184, 0.2)'
-          : 'rgba(148, 163, 184, 0.08)';
+          ? isLight
+            ? 'rgba(15, 34, 51, 0.14)'
+            : 'rgba(186, 230, 253, 0.15)'
+          : isLight
+            ? 'rgba(15, 34, 51, 0.05)'
+            : 'rgba(186, 230, 253, 0.05)';
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(padL, y);
@@ -172,20 +174,20 @@ export const LiveWaveStrip: React.FC<LiveWaveStripProps> = ({
         ctx.stroke();
 
         if (isMajor && values.length >= 2) {
-          ctx.fillStyle = 'rgba(148, 163, 184, 0.72)';
-          ctx.font = '9.5px "JetBrains Mono", system-ui, sans-serif';
+          ctx.fillStyle = isLight ? 'rgba(51, 78, 104, 0.72)' : 'rgba(165, 243, 252, 0.58)';
+          ctx.font = '9px "JetBrains Mono", ui-monospace, monospace';
           ctx.textAlign = 'right';
           ctx.fillText(`${dbTick}`, padL - 6, y + 3);
         }
       }
 
-      // Threshold lines (draw whenever within visible Y range)
+      // Dashed threshold reference lines
       ctx.save();
       ctx.setLineDash([4, 4]);
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = 1.1;
       if (settings.warningDb >= minDb && settings.warningDb <= maxDb) {
         const warnY = toY(settings.warningDb);
-        ctx.strokeStyle = 'rgba(251, 191, 36, 0.68)';
+        ctx.strokeStyle = isLight ? 'rgba(180, 83, 9, 0.55)' : 'rgba(251, 191, 36, 0.55)';
         ctx.beginPath();
         ctx.moveTo(padL, warnY);
         ctx.lineTo(w - padR, warnY);
@@ -193,7 +195,7 @@ export const LiveWaveStrip: React.FC<LiveWaveStripProps> = ({
       }
       if (settings.breachDb >= minDb && settings.breachDb <= maxDb) {
         const breachY = toY(settings.breachDb);
-        ctx.strokeStyle = 'rgba(248, 113, 113, 0.75)';
+        ctx.strokeStyle = isLight ? 'rgba(225, 29, 72, 0.6)' : 'rgba(251, 113, 133, 0.6)';
         ctx.beginPath();
         ctx.moveTo(padL, breachY);
         ctx.lineTo(w - padR, breachY);
@@ -206,24 +208,26 @@ export const LiveWaveStrip: React.FC<LiveWaveStripProps> = ({
         const stepX = plotW / Math.max(1, LIVE_MAX_POINTS - 1);
         const startX = padL + plotW - (count - 1) * stepX;
 
-        // Subtle per-sample vertical energy ticks for crisp 1 dB readability
-        ctx.lineWidth = Math.max(1.5, stepX * 0.48);
+        // Subtle vertical energy micro-ticks
+        ctx.lineWidth = Math.max(1.2, stepX * 0.42);
         values.forEach((dbVal, idx) => {
           const px = startX + idx * stepX;
           const py = toY(dbVal);
           ctx.strokeStyle =
             dbVal >= settings.breachDb
-              ? 'rgba(248, 113, 113, 0.35)'
+              ? 'rgba(251, 113, 133, 0.25)'
               : dbVal >= settings.warningDb
-                ? 'rgba(251, 191, 36, 0.3)'
-                : 'rgba(56, 189, 248, 0.22)';
+                ? 'rgba(251, 191, 36, 0.22)'
+                : isLight
+                  ? 'rgba(2, 132, 199, 0.14)'
+                  : 'rgba(56, 189, 248, 0.14)';
           ctx.beginPath();
           ctx.moveTo(px, padT + plotH);
           ctx.lineTo(px, py);
           ctx.stroke();
         });
 
-        // Main continuous waveform line
+        // Main continuous waveform line (Direction A crisp glacial-cyan vector)
         ctx.beginPath();
         values.forEach((dbVal, idx) => {
           const px = startX + idx * stepX;
@@ -234,17 +238,23 @@ export const LiveWaveStrip: React.FC<LiveWaveStripProps> = ({
 
         const strokeColor =
           currentDb >= settings.breachDb
-            ? '#f87171'
+            ? isLight
+              ? '#e11d48'
+              : '#fb7185'
             : currentDb >= settings.warningDb
-              ? '#fbbf24'
-              : '#38bdf8';
+              ? isLight
+                ? '#d97706'
+                : '#fbbf24'
+              : isLight
+                ? '#0284c7'
+                : '#38bdf8';
 
         ctx.strokeStyle = strokeColor;
-        ctx.lineWidth = 2.2;
+        ctx.lineWidth = 1.85;
         ctx.lineJoin = 'round';
         ctx.stroke();
 
-        // Fill soft area beneath curve
+        // Translucent luminous area gradient beneath curve
         ctx.lineTo(padL + plotW, padT + plotH);
         ctx.lineTo(startX, padT + plotH);
         ctx.closePath();
@@ -252,23 +262,28 @@ export const LiveWaveStrip: React.FC<LiveWaveStripProps> = ({
         fill.addColorStop(
           0,
           currentDb >= settings.breachDb
-            ? 'rgba(248, 113, 113, 0.26)'
+            ? 'rgba(251, 113, 133, 0.24)'
             : currentDb >= settings.warningDb
-              ? 'rgba(251, 191, 36, 0.22)'
-              : 'rgba(56, 189, 248, 0.24)',
+              ? 'rgba(251, 191, 36, 0.2)'
+              : isLight
+                ? 'rgba(2, 132, 199, 0.2)'
+                : 'rgba(56, 189, 248, 0.24)',
         );
-        fill.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        fill.addColorStop(1, 'rgba(56, 189, 248, 0.01)');
         ctx.fillStyle = fill;
         ctx.fill();
 
-        // Live glowing head dot + instant value tag
+        // Live glowing head dot
         const lastY = toY(values[values.length - 1]);
         ctx.fillStyle = strokeColor;
+        ctx.shadowColor = strokeColor;
+        ctx.shadowBlur = 8;
         ctx.beginPath();
-        ctx.arc(padL + plotW, lastY, 3.4, 0, Math.PI * 2);
+        ctx.arc(padL + plotW, lastY, 3, 0, Math.PI * 2);
         ctx.fill();
+        ctx.shadowBlur = 0;
       } else {
-        ctx.fillStyle = 'rgba(148, 163, 184, 0.72)';
+        ctx.fillStyle = isLight ? 'rgba(71, 99, 120, 0.72)' : 'rgba(165, 243, 252, 0.6)';
         ctx.font = '10.5px "PingFang SC", system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(
@@ -303,6 +318,7 @@ export const LiveWaveStrip: React.FC<LiveWaveStripProps> = ({
     settings.breachDb,
     settings.baselineDb,
     settings.displayMode,
+    isLight,
     visible,
   ]);
 
@@ -316,90 +332,98 @@ export const LiveWaveStrip: React.FC<LiveWaveStripProps> = ({
         : 'is-quiet';
 
   return (
-    <section className={`live-wave glass-panel ${visible ? '' : 'is-collapsed'}`}>
+    <section className={`live-wave marine-lab-wave glass-panel ${visible ? '' : 'is-collapsed'}`}>
       <div className="live-wave-head">
-        <div className="live-wave-title">
-          <span className="live-wave-icon">
-            <Waves size={13} />
-          </span>
-          实时声浪
-          <span className="live-wave-window">
+        <div className="live-wave-left">
+          <div className="live-wave-title">
+            <span className="live-wave-icon">
+              <Waves size={13} />
+            </span>
+            <span>实时声浪</span>
+          </div>
+
+          <span className="live-wave-window tabular-nums">
             {values.length >= 2
-              ? `区间 ${minSample.toFixed(1)}–${maxSample.toFixed(1)} dB`
+              ? `${minSample.toFixed(1)}–${maxSample.toFixed(1)} dB`
               : '最近 14 秒'}
           </span>
+
+          <div className="live-wave-legend tabular-nums">
+            <span className="is-warn">
+              <i className="live-wave-dash is-warn" aria-hidden="true" />
+              警戒 {settings.warningDb} dB
+            </span>
+            <span className="is-danger">
+              <i className="live-wave-dash is-danger" aria-hidden="true" />
+              超标 {settings.breachDb} dB
+            </span>
+          </div>
         </div>
 
-        <div className="live-wave-legend">
-          <span className="is-warn">警戒 {settings.warningDb} dB</span>
-          <span className="is-danger">超标 {settings.breachDb} dB</span>
-        </div>
+        <div className="live-wave-right">
+          {audioActive && values.length >= 12 && maxSample <= 16 && onOpenCalibration && (
+            <button
+              type="button"
+              className="live-wave-mode-btn is-cal-warn"
+              onClick={onOpenCalibration}
+              title="当前麦克风灵敏度偏移偏低，点击自动对齐"
+            >
+              灵敏度偏低 · 点此校准
+            </button>
+          )}
 
-        {audioActive && classification && (
-          <span
-            className="live-wave-ai-pill"
-            style={{
-              color: classification.color,
-              borderColor: `${classification.color}44`,
-              background: `${classification.color}14`,
-              cursor: 'default',
-            }}
-            title="实时水下声学状态监测"
-          >
-            <AudioWaveform size={11} />
-            <span>{classification.label}</span>
-            {telemetry && telemetry.pitchHz > 0 && (
-              <b className="tabular-nums">{frequencyToNote(telemetry.pitchHz)}</b>
-            )}
-          </span>
-        )}
-
-        <button
-          type="button"
-          className={`live-wave-mode-btn ${zoomMode !== 'overview' ? 'is-detail' : ''}`}
-          onClick={() =>
-            setZoomMode((m) =>
-              m === 'detail' ? 'spectrum' : m === 'spectrum' ? 'overview' : 'detail',
-            )
-          }
-          title="循环切换：1 dB 精细视图 / 镜像频谱示波器 / 全景阈值视图"
-        >
-          <ZoomIn size={11} style={{ verticalAlign: '-1px', marginRight: '3px' }} />
-          {zoomMode === 'detail'
-            ? '1dB 精细视图'
-            : zoomMode === 'spectrum'
-              ? '频谱示波视图'
-              : '全景阈值视图'}
-        </button>
-
-        {audioActive && values.length >= 12 && maxSample <= 16 && onOpenCalibration && (
           <button
             type="button"
-            className="live-wave-mode-btn"
-            onClick={onOpenCalibration}
-            style={{
-              color: '#fbbf24',
-              borderColor: 'rgba(251, 191, 36, 0.45)',
-              background: 'rgba(251, 191, 36, 0.1)',
-            }}
-            title="当前麦克风灵敏度偏移偏低，点击自动对齐"
+            className={`live-wave-mode-btn ${zoomMode !== 'overview' ? 'is-detail' : ''}`}
+            onClick={() =>
+              setZoomMode((m) =>
+                m === 'detail' ? 'spectrum' : m === 'spectrum' ? 'overview' : 'detail',
+              )
+            }
+            title="循环切换：1 dB 精细视图 / 镜像频谱示波器 / 全景阈值视图"
           >
-            灵敏度偏低 · 点此校准
+            <ZoomIn size={11} />
+            <span>
+              {zoomMode === 'detail'
+                ? '1dB 精细视图'
+                : zoomMode === 'spectrum'
+                  ? '频谱示波视图'
+                  : '全景阈值视图'}
+            </span>
           </button>
-        )}
 
-        <span className={`live-wave-now ${statusClass} tabular-nums`}>
-          {hasData ? `${currentDb.toFixed(1)} dB` : '待监测'}
-        </span>
+          {audioActive && classification && (
+            <span
+              className="live-wave-ai-pill"
+              style={{
+                color: classification.color,
+                borderColor: `${classification.color}44`,
+                background: `${classification.color}14`,
+              }}
+              title="实时水下声学状态监测"
+            >
+              <AudioWaveform size={11} />
+              <span>{classification.label}</span>
+              {telemetry && telemetry.pitchHz > 0 && (
+                <b className="tabular-nums">{frequencyToNote(telemetry.pitchHz)}</b>
+              )}
+            </span>
+          )}
 
-        <button
-          type="button"
-          className="live-wave-toggle"
-          onClick={onToggleVisible}
-          aria-label={visible ? '收起声浪曲线' : '展开声浪曲线'}
-        >
-          {visible ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
-        </button>
+          <span className={`live-wave-now ${statusClass} tabular-nums`}>
+            {hasData ? `${currentDb.toFixed(1)} dB` : '待监测'}
+          </span>
+
+          <button
+            type="button"
+            className="live-wave-toggle"
+            onClick={onToggleVisible}
+            aria-label={visible ? '收起声浪曲线' : '展开声浪曲线'}
+            title={visible ? '隐藏底部实时声浪（W）' : '展开底部实时声浪（W）'}
+          >
+            {visible ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+          </button>
+        </div>
       </div>
 
       {visible && (

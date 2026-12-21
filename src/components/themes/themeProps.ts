@@ -1,14 +1,22 @@
 import { AcousticClassification, AcousticTelemetry } from '../../core/acoustics';
 import { AquariumLevelProgress, FishSpecies } from '../../core/aquarium';
-import { ClassHonorProfile, EngineSnapshot, QuietSettings, QuietStatus } from '../../core/types';
+import {
+  AppWorkMode,
+  ClassHonorProfile,
+  EngineSnapshot,
+  QuietSettings,
+  QuietStatus,
+} from '../../core/types';
 
 export interface ThemeVisualProps {
+  workMode: AppWorkMode;
   snapshot: EngineSnapshot;
   settings: QuietSettings;
   honor: ClassHonorProfile;
   levelProgress: AquariumLevelProgress;
   sessionAquariumPoints: number;
   resetToken: number;
+  scareToken?: number;
   bands: number[];
   audioLive?: boolean;
   liveRawDb?: number;
@@ -16,6 +24,8 @@ export interface ThemeVisualProps {
   classification?: AcousticClassification;
   onUpdateSettings: (patch: Partial<QuietSettings>) => void;
   onFishArrived: (species: FishSpecies, nextTankFishIds: string[]) => void;
+  onFishFled?: (fledSpecies: FishSpecies[], remainingTankFishIds: string[]) => void;
+  onSelectFish?: (species: FishSpecies) => void;
   onTankResidentsChange: (nextTankFishIds: string[]) => void;
   onOpenAquariumCatalog: (initialTab?: 'marinca' | 'levels') => void;
 }

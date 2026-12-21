@@ -5,6 +5,7 @@ node_modules/
 dist/
 release/
 macos/.build/
+ios/Web/
 
 # OS & logs
 .DS_Store

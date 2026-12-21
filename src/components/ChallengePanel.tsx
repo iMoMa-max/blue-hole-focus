@@ -191,10 +191,10 @@ export const ChallengePanel: React.FC<ChallengePanelProps> = ({
             蓝洞 <b className="tabular-nums">Lv.{levelProgress.current.level}</b>
           </span>
         </div>
-        <div className="challenge-stat" title="累计水族馆鱼群积分">
+        <div className="challenge-stat" title="本局水族馆鱼群积分（每局重新累计，图鉴跨局保留）">
           <Sparkles size={15} className="is-star" />
           <span>
-            积分 <b className="tabular-nums">{levelProgress.totalPoints}</b>
+            本局积分 <b className="tabular-nums">{levelProgress.totalPoints}</b>
           </span>
         </div>
       </div>

@@ -32,6 +32,8 @@ export const CelebrationModal: React.FC<CelebrationModalProps> = ({
     [],
   );
 
+  const isFocus = summary.mode === 'focus';
+
   return (
     <div className="modal-backdrop celebration-backdrop" onClick={onClose}>
       <div
@@ -73,49 +75,89 @@ export const CelebrationModal: React.FC<CelebrationModalProps> = ({
           <span className="celebration-spark celebration-spark--two">✧</span>
         </div>
 
-        <p className="celebration-eyebrow">QUIET CHALLENGE COMPLETE</p>
+        <p className="celebration-eyebrow">
+          {isFocus ? 'FOCUS SESSION COMPLETE' : 'QUIET CHALLENGE COMPLETE'}
+        </p>
         <h2 id="celebration-title" className="celebration-title">
-          安静挑战达成
+          {isFocus ? '专注目标达成' : '安静挑战达成'}
         </h2>
         <p className="celebration-copy">
-          这一段时间，全班一起把喧闹留在了门外。安静，是你们共同完成的作品。
+          {isFocus
+            ? '这一段沉浸的蓝洞潜行时光圆满完成。每一次专注，都在悄悄点亮你的深海世界。'
+            : '这一段时间，全班一起把喧闹留在了门外。安静，是你们共同完成的作品。'}
         </p>
 
-        <div className="celebration-grade-row">
-          <div className="celebration-grade">
-            <span>本次评级</span>
-            <strong>{summary.grade}</strong>
-          </div>
-          <div className="celebration-primary-stat">
-            <span>课堂安静率</span>
-            <strong className="tabular-nums">{summary.quietRate.toFixed(1)}%</strong>
-          </div>
-        </div>
+        {isFocus ? (
+          <>
+            <div className="celebration-grade-row">
+              <div className="celebration-grade">
+                <span>本次模式</span>
+                <strong style={{ fontSize: '20px' }}>专注</strong>
+              </div>
+              <div className="celebration-primary-stat">
+                <span>沉浸专注时长</span>
+                <strong className="tabular-nums">{formatDuration(summary.totalSeconds)}</strong>
+              </div>
+            </div>
 
-        <div className="celebration-stats">
-          <div>
-            <span>连续安静</span>
-            <strong className="tabular-nums">
-              {formatDuration(summary.longestStreakSeconds)}
-            </strong>
-          </div>
-          <div>
-            <span>获得星级</span>
-            <strong className="tabular-nums">+{summary.earnedStars} ★</strong>
-          </div>
-          <div>
-            <span>专注能量</span>
-            <strong className="tabular-nums">+{summary.earnedEnergy}</strong>
-          </div>
-          <div>
-            <span>超标次数</span>
-            <strong className="tabular-nums">{summary.breachCount}</strong>
-          </div>
-        </div>
+            <div className="celebration-stats">
+              <div>
+                <span>目标状态</span>
+                <strong>已达成</strong>
+              </div>
+              <div>
+                <span>获得星级</span>
+                <strong className="tabular-nums">+{summary.earnedStars} ★</strong>
+              </div>
+              <div>
+                <span>专注能量</span>
+                <strong className="tabular-nums">+{summary.earnedEnergy}</strong>
+              </div>
+              <div>
+                <span>环境干扰</span>
+                <strong>纯专注</strong>
+              </div>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="celebration-grade-row">
+              <div className="celebration-grade">
+                <span>本次评级</span>
+                <strong>{summary.grade}</strong>
+              </div>
+              <div className="celebration-primary-stat">
+                <span>课堂安静率</span>
+                <strong className="tabular-nums">{summary.quietRate.toFixed(1)}%</strong>
+              </div>
+            </div>
+
+            <div className="celebration-stats">
+              <div>
+                <span>连续安静</span>
+                <strong className="tabular-nums">
+                  {formatDuration(summary.longestStreakSeconds)}
+                </strong>
+              </div>
+              <div>
+                <span>获得星级</span>
+                <strong className="tabular-nums">+{summary.earnedStars} ★</strong>
+              </div>
+              <div>
+                <span>专注能量</span>
+                <strong className="tabular-nums">+{summary.earnedEnergy}</strong>
+              </div>
+              <div>
+                <span>超标次数</span>
+                <strong className="tabular-nums">{summary.breachCount}</strong>
+              </div>
+            </div>
+          </>
+        )}
 
         <div className="celebration-archive-note">
           <Sparkles size={12} />
-          本节已自动归档至班级荣誉档案
+          {isFocus ? '本节专注记录已自动归档至历史档案' : '本节已自动归档至班级荣誉档案'}
         </div>
 
         <div className="celebration-actions">
@@ -135,7 +177,7 @@ export const CelebrationModal: React.FC<CelebrationModalProps> = ({
 
         <button type="button" className="celebration-continue" onClick={onClose}>
           <Sparkles size={14} />
-          继续本节安静时光
+          {isFocus ? '继续本节专注时光' : '继续本节安静时光'}
         </button>
       </div>
     </div>

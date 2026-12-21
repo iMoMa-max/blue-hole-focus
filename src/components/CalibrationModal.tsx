@@ -4,8 +4,12 @@ import {
   AudioMonitor,
   computeCalibratedGainAndBaseline,
 } from '../audio/AudioMonitor';
+import {
+  computeThresholdsForSensitivity,
+  NOISE_SENSITIVITY_PRESETS,
+} from '../core/aquarium';
 import { clampNumber } from '../core/QuietEngine';
-import { SCENE_PRESETS, ScenePresetId, QuietSettings } from '../core/types';
+import { AquariumSensitivity, QuietSettings } from '../core/types';
 
 interface CalibrationModalProps {
   open: boolean;
@@ -14,6 +18,8 @@ interface CalibrationModalProps {
   onApply: (next: Partial<QuietSettings>) => void;
   onClose: () => void;
 }
+
+const SENSITIVITY_IDS: ('high' | 'normal' | 'gentle')[] = ['high', 'normal', 'gentle'];
 
 export const CalibrationModal: React.FC<CalibrationModalProps> = ({
   open,
@@ -26,7 +32,7 @@ export const CalibrationModal: React.FC<CalibrationModalProps> = ({
   const [progress, setProgress] = useState(0);
   const [liveDb, setLiveDb] = useState(settings.baselineDb);
   const [measuredBaseline, setMeasuredBaseline] = useState<number | null>(null);
-  const [selectedPreset, setSelectedPreset] = useState<ScenePresetId>(settings.presetId);
+  const [sensitivity, setSensitivity] = useState<AquariumSensitivity>(settings.aquariumSensitivity);
   const [micGainOffset, setMicGainOffset] = useState(settings.micGainOffset);
   const [warningDb, setWarningDb] = useState(settings.warningDb);
   const [breachDb, setBreachDb] = useState(settings.breachDb);
@@ -38,7 +44,7 @@ export const CalibrationModal: React.FC<CalibrationModalProps> = ({
     setCalibrating(false);
     setProgress(0);
     setMeasuredBaseline(null);
-    setSelectedPreset(settings.presetId);
+    setSensitivity(settings.aquariumSensitivity);
     setMicGainOffset(settings.micGainOffset);
     setWarningDb(settings.warningDb);
     setBreachDb(settings.breachDb);
@@ -81,38 +87,37 @@ export const CalibrationModal: React.FC<CalibrationModalProps> = ({
         setMicGainOffset(recommendedGainOffset);
         setMeasuredBaseline(baselineDb);
 
-        const activePreset =
-          selectedPreset !== 'custom'
-            ? SCENE_PRESETS[selectedPreset]
-            : SCENE_PRESETS['self-study'];
-        const nextWarn = Math.min(90, baselineDb + activePreset.warningOffset);
-        const nextBreach = Math.min(96, baselineDb + activePreset.breachOffset);
-        setWarningDb(nextWarn);
-        setBreachDb(nextBreach);
+        const activeSens = sensitivity === 'custom' ? 'normal' : sensitivity;
+        const next = computeThresholdsForSensitivity(baselineDb, activeSens);
+        setWarningDb(next.warningDb);
+        setBreachDb(next.breachDb);
+        setGraceSeconds(next.graceSeconds);
       }
     }, 60);
 
     return () => window.clearInterval(timer);
-  }, [open, calibrating, audioMonitor, selectedPreset, micGainOffset]);
+  }, [open, calibrating, audioMonitor, sensitivity, micGainOffset]);
 
   if (!open) return null;
 
-  const handleSelectPreset = (id: Exclude<ScenePresetId, 'custom'>) => {
-    setSelectedPreset(id);
-    const preset = SCENE_PRESETS[id];
+  const handleSelectSensitivity = (id: 'high' | 'normal' | 'gentle') => {
+    setSensitivity(id);
     const base = measuredBaseline ?? settings.baselineDb;
-    setWarningDb(Math.min(90, base + preset.warningOffset));
-    setBreachDb(Math.min(96, base + preset.breachOffset));
-    setGraceSeconds(preset.graceSeconds);
+    const next = computeThresholdsForSensitivity(base, id);
+    setWarningDb(next.warningDb);
+    setBreachDb(next.breachDb);
+    setGraceSeconds(next.graceSeconds);
   };
 
   const handleSave = () => {
+    const safeBreach = Math.max(warningDb + 4, breachDb);
     onApply({
-      presetId: selectedPreset,
+      aquariumSensitivity: sensitivity,
+      presetId: sensitivity === 'custom' ? 'custom' : settings.presetId,
       micGainOffset,
       baselineDb: measuredBaseline ?? settings.baselineDb,
       warningDb,
-      breachDb: Math.max(warningDb + 3, breachDb),
+      breachDb: safeBreach,
       graceSeconds,
     });
     onClose();
@@ -121,8 +126,8 @@ export const CalibrationModal: React.FC<CalibrationModalProps> = ({
   const liveTone =
     liveDb >= breachDb ? '#f87171' : liveDb >= warningDb ? '#fbbf24' : '#34d399';
   const liveBadgeText =
-    liveDb >= breachDb ? '超标' : liveDb >= warningDb ? '警戒' : '安静';
-  const toMeterPct = (db: number) => Math.min(100, Math.max(0, ((db - 20) / 70) * 100));
+    liveDb >= breachDb ? '超标吓鱼' : liveDb >= warningDb ? '警戒' : '安静';
+  const toMeterPct = (db: number) => Math.min(100, Math.max(0, ((db - 20) / 76) * 100));
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -130,7 +135,7 @@ export const CalibrationModal: React.FC<CalibrationModalProps> = ({
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <SlidersHorizontal size={20} style={{ color: '#38bdf8' }} />
-            <h2 className="modal-title">3 秒环境校准与试音调节</h2>
+            <h2 className="modal-title">3 秒环境校准与鱼群噪音敏感度</h2>
           </div>
           <button type="button" className="btn icon-btn" onClick={onClose} aria-label="关闭">
             <X size={16} />
@@ -138,7 +143,7 @@ export const CalibrationModal: React.FC<CalibrationModalProps> = ({
         </div>
 
         <p style={{ margin: '0 0 14px', fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-          不同麦克风硬件增益与教室空调底噪差异较大。先让环境保持正常安静 3 秒点击校准，系统将自动对齐灵敏度并屏蔽低频风扇嗡鸣，随后你可以直接说话试音观察下方实时电平。
+          先让教室保持正常安静 3 秒点击校准，系统将自动对齐麦克风基准并给出推荐敏感度；随后可直接说话试音，只有越过红线（吓跑阈值）才会吓走鱼群。
         </p>
 
         {/* Calibration Action + Live Sound Test Bar */}
@@ -152,13 +157,13 @@ export const CalibrationModal: React.FC<CalibrationModalProps> = ({
             gap: '12px',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
             <div>
               <div style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>
                 {calibrating
                   ? '正在采样环境底噪并过滤低频杂音，请保持安静...'
                   : measuredBaseline !== null
-                    ? `校准完成！已将环境底噪对齐至 ${measuredBaseline} dB（灵敏度 ${micGainOffset}）`
+                    ? `校准完成！已将环境底噪对齐至 ${measuredBaseline} dB（增益 ${micGainOffset}）`
                     : `当前实时试音读数（记录底噪 ${settings.baselineDb} dB）`}
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '4px' }}>
@@ -196,7 +201,7 @@ export const CalibrationModal: React.FC<CalibrationModalProps> = ({
             </button>
           </div>
 
-          {/* Live test meter with Warning/Breach ticks */}
+          {/* Live test meter with Warning/Scare ticks */}
           <div>
             <div
               style={{
@@ -240,30 +245,32 @@ export const CalibrationModal: React.FC<CalibrationModalProps> = ({
                       width: '2px',
                       background: '#ef4444',
                     }}
-                    title={`超标 ${breachDb} dB`}
+                    title={`吓跑 / 超标 ${breachDb} dB`}
                   />
                 </>
               )}
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--text-secondary)', marginTop: '5px' }}>
-              <span>{calibrating ? '校准进度' : '试音提示：尝试轻声/正常说话，观察电平是否准确越过黄线和红线'}</span>
+              <span>{calibrating ? '校准进度' : '黄线 = 警戒暂停安静计时，红线 = 超标吓走鱼群'}</span>
             </div>
           </div>
         </div>
 
-        {/* Preset Selector */}
+        {/* Unified Fish Noise Sensitivity Presets */}
         <div style={{ marginBottom: '14px' }}>
-          <div style={{ fontSize: '13px', fontWeight: 700, marginBottom: '8px' }}>课堂模式预设</div>
+          <div style={{ fontSize: '13px', fontWeight: 700, marginBottom: '8px' }}>
+            鱼群对噪音的敏感度（与设置内完全同步）
+          </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '8px' }}>
-            {(['exam', 'self-study', 'discussion'] as const).map((id) => {
-              const p = SCENE_PRESETS[id];
-              const active = selectedPreset === id;
+            {SENSITIVITY_IDS.map((id) => {
+              const p = NOISE_SENSITIVITY_PRESETS[id];
+              const active = sensitivity === id;
               return (
                 <button
                   key={id}
                   type="button"
                   className={`glass-card ${active ? 'btn-active' : ''}`}
-                  onClick={() => handleSelectPreset(id)}
+                  onClick={() => handleSelectSensitivity(id)}
                   style={{
                     padding: '10px 12px',
                     textAlign: 'left',
@@ -273,7 +280,7 @@ export const CalibrationModal: React.FC<CalibrationModalProps> = ({
                 >
                   <div style={{ fontSize: '13px', fontWeight: 700 }}>{p.label}</div>
                   <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '4px', lineHeight: 1.4 }}>
-                    {p.description}
+                    {p.desc}
                   </div>
                 </button>
               );
@@ -281,13 +288,13 @@ export const CalibrationModal: React.FC<CalibrationModalProps> = ({
           </div>
         </div>
 
-        {/* Manual Fine-tuning including Mic Sensitivity */}
+        {/* Fine-tuning Sliders */}
         <div className="glass-card" style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '11px' }}>
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', fontWeight: 600 }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
                 <Volume2 size={13} style={{ color: '#34d399' }} />
-                麦克风收音灵敏度（读数偏低向右拉，偏高向左拉）
+                麦克风收音增益（读数偏低向右拉，偏高向左拉）
               </span>
               <span className="tabular-nums" style={{ color: '#34d399' }}>{micGainOffset}</span>
             </div>
@@ -302,26 +309,26 @@ export const CalibrationModal: React.FC<CalibrationModalProps> = ({
 
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', fontWeight: 600 }}>
-              <span>黄色警戒阈值</span>
+              <span>黄色警戒阈值（高于此暂停安静计时）</span>
               <span className="tabular-nums" style={{ color: '#fbbf24' }}>{warningDb} dB</span>
             </div>
             <input
               type="range"
               min={26}
-              max={88}
+              max={90}
               value={warningDb}
               onChange={(e) => {
                 const v = Number(e.target.value);
                 setWarningDb(v);
                 if (v >= breachDb - 3) setBreachDb(Math.min(96, v + 4));
-                setSelectedPreset('custom');
+                setSensitivity('custom');
               }}
             />
           </div>
 
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', fontWeight: 600 }}>
-              <span>红色超标阈值</span>
+              <span>红色吓跑 / 超标阈值（达到即吓走鱼群）</span>
               <span className="tabular-nums" style={{ color: '#f87171' }}>{breachDb} dB</span>
             </div>
             <input
@@ -331,26 +338,8 @@ export const CalibrationModal: React.FC<CalibrationModalProps> = ({
               value={breachDb}
               onChange={(e) => {
                 const v = Number(e.target.value);
-                setBreachDb(Math.max(warningDb + 3, v));
-                setSelectedPreset('custom');
-              }}
-            />
-          </div>
-
-          <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', fontWeight: 600 }}>
-              <span>防误触容忍缓冲（过滤咳嗽/翻书）</span>
-              <span className="tabular-nums" style={{ color: '#38bdf8' }}>{graceSeconds.toFixed(1)} 秒</span>
-            </div>
-            <input
-              type="range"
-              min={0.5}
-              max={4.0}
-              step={0.1}
-              value={graceSeconds}
-              onChange={(e) => {
-                setGraceSeconds(Number(e.target.value));
-                setSelectedPreset('custom');
+                setBreachDb(Math.max(warningDb + 4, v));
+                setSensitivity('custom');
               }}
             />
           </div>
@@ -362,7 +351,7 @@ export const CalibrationModal: React.FC<CalibrationModalProps> = ({
           </button>
           <button type="button" className="btn btn-primary" onClick={handleSave}>
             <Check size={15} />
-            <span>应用校准参数</span>
+            <span>应用校准与敏感度</span>
           </button>
         </div>
       </div>

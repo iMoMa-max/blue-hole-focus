@@ -1,14 +1,20 @@
+import type { GraphicsQualitySetting, ResolvedRenderTier } from './fish3d/perfProfile';
+
+export type { GraphicsQualitySetting, ResolvedRenderTier };
+
 export type ThemeId = 'zen-aquarium';
+
+export type AppWorkMode = 'quiet' | 'focus';
 
 export type DisplayMode = 'dark' | 'light';
 
 export type ScenePresetId = 'exam' | 'self-study' | 'discussion' | 'custom';
 
-export type SoundAlertMode = 'mute' | 'chime' | 'woodfish' | 'shush' | 'voice';
+export type SoundAlertMode = 'mute' | 'chime' | 'woodfish' | 'shush';
 
 export type QuietStatus = 'idle' | 'quiet' | 'warning' | 'grace-buffer' | 'breach';
 
-export type AquariumSensitivity = 'high' | 'normal' | 'gentle';
+export type AquariumSensitivity = 'high' | 'normal' | 'gentle' | 'custom';
 
 export interface ScenePreset {
   id: ScenePresetId;
@@ -48,6 +54,8 @@ export const SCENE_PRESETS: Record<Exclude<ScenePresetId, 'custom'>, ScenePreset
 
 export interface QuietSettings {
   settingsVersion?: number;
+  /** 'quiet' = classroom noise control with mic; 'focus' = pure focus timer unrelated to noise. */
+  workMode: AppWorkMode;
   className: string;
   theme: ThemeId;
   displayMode: DisplayMode;
@@ -64,33 +72,37 @@ export interface QuietSettings {
   micGainOffset: number;
   /** Quiet seconds required for 1 new fish to swim in (default 30s, range 5–300s). */
   aquariumSpawnIntervalSec: number;
-  /** Number of fish scared away per noise trigger (default 1, range 1–10). */
+  /** Number of fish scared away per noise trigger (default 10, range 1–20). */
   aquariumNoiseFleeCount: number;
-  /** Acoustic sensitivity for aquarium fish fleeing. */
+  /** Acoustic sensitivity preset controlling warning & scare/breach dB thresholds. */
   aquariumSensitivity: AquariumSensitivity;
+  /** Adaptive graphics & rendering performance tier ('auto' | 'baked-3d' | 'realtime-3d' | 'lite-2d'). */
+  graphicsQuality: GraphicsQualitySetting;
 }
 
-export const SETTINGS_VERSION = 3;
+export const SETTINGS_VERSION = 6;
 
 export const DEFAULT_SETTINGS: QuietSettings = {
   settingsVersion: SETTINGS_VERSION,
+  workMode: 'quiet',
   className: '蓝洞专注班',
   theme: 'zen-aquarium',
   displayMode: 'dark',
   presetId: 'self-study',
   baselineDb: 38,
-  warningDb: 47,
-  breachDb: 54,
-  graceSeconds: 1.8,
-  soundAlertMode: 'mute',
-  alertVolume: 0.55,
-  alertCooldownSeconds: 10,
+  warningDb: 48,
+  breachDb: 56,
+  graceSeconds: 1.0,
+  soundAlertMode: 'chime',
+  alertVolume: 0.65,
+  alertCooldownSeconds: 3,
   challengeDurationSeconds: 1200,
-  showLiveWave: true,
+  showLiveWave: false,
   micGainOffset: 110,
   aquariumSpawnIntervalSec: 30,
-  aquariumNoiseFleeCount: 1,
-  aquariumSensitivity: 'high',
+  aquariumNoiseFleeCount: 10,
+  aquariumSensitivity: 'normal',
+  graphicsQuality: 'auto',
 };
 
 export interface BreachEvent {
@@ -112,6 +124,7 @@ export type SessionGrade = 'S' | 'A' | 'B' | 'C';
 
 export interface SessionSummary {
   id: string;
+  mode?: AppWorkMode;
   className: string;
   startedAt: number;
   endedAt: number;
