@@ -1,4 +1,4 @@
-import{c as I,r as L,A as _,F as S,g as W,j as a,B as ra,a as ta,X as H,b as M,d as A,W as sa,f as E,R as ca,e as ia,S as la,h as oa,i as da,p as ma,k as V,l as Q}from"./index-CdNsihQN.js";import{g as X}from"./fishWiki-BhEEkaty.js";import{updateFishSpine as ha,drawArticulatedCreature as ua}from"./aquariumRenderer-CUr7ko9K.js";import{C as xa}from"./compass-CXqlYu-G.js";import{F as G}from"./fish-C9oazqWi.js";/**
+import{c as I,r as L,A as _,F as S,g as W,j as a,B as ra,a as ta,X as H,b as M,d as A,W as sa,f as E,R as ca,e as ia,S as la,h as oa,i as da,p as ma,k as V,l as Q}from"./index-tQcpL1l-.js";import{g as X}from"./fishWiki-BhEEkaty.js";import{updateFishSpine as ha,drawArticulatedCreature as ua}from"./aquariumRenderer-CUr7ko9K.js";import{C as xa}from"./compass-BuyTRfBU.js";import{F as G}from"./fish-TO-rOZcj.js";/**
  * @license lucide-react v0.511.0 - ISC
  *
  * This source code is licensed under the ISC license.
