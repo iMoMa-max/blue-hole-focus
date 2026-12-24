@@ -47,11 +47,13 @@ import {
   setActiveRenderTier,
 } from './core/fish3d/perfProfile';
 import { getNativeBridge } from './core/nativeBridge';
-import { QuietEngine } from './core/QuietEngine';
+import { formatDuration, QuietEngine } from './core/QuietEngine';
 import {
   appendSessionToHonor,
+  exportArchivePayload,
   loadHonorProfile,
   loadSettings,
+  parseArchivePayload,
   recordFishCatalogToHonor,
   resetFishCatalogInHonor,
   saveHonorProfile,
@@ -726,6 +728,23 @@ export function App(): React.ReactElement {
         );
         commitHonor(updatedHonor);
         setArchivedSessionId(summary.id);
+
+        // Serene underwater singing-bowl completion bell (and quiet background OS notification if granted)
+        soundNotifierRef.current.playCompletionBell(settingsRef.current.alertVolume);
+        if (
+          typeof Notification !== 'undefined' &&
+          Notification.permission === 'granted' &&
+          document.hidden
+        ) {
+          try {
+            const label = settingsRef.current.workMode === 'focus' ? '蓝洞专注已完成' : '安静监测目标已完成';
+            new Notification(label, {
+              body: `本轮持续 ${formatDuration(summary.totalSeconds)}，深海静待下一潜。`,
+            });
+          } catch {
+            // Ignore restricted Notification constructors on mobile Safari
+          }
+        }
       }
 
       const totalSec = outcome.snapshot.totalSeconds;
@@ -747,6 +766,105 @@ export function App(): React.ReactElement {
 
     return () => window.clearInterval(interval);
   }, [commitHonor]);
+
+  // Keep browser tab title synced with live countdown/elapsed clock while running
+  const tabClockSeconds =
+    snapshot.challengeRemainingSeconds !== null
+      ? Math.max(0, Math.ceil(snapshot.challengeRemainingSeconds))
+      : Math.floor(snapshot.totalSeconds);
+  useEffect(() => {
+    const baseTitle = '蓝洞水族馆 · 禅意深海专注';
+    if (snapshot.challengeCompleted) {
+      document.title = `已完成 · 蓝洞水族馆`;
+    } else if (snapshot.running) {
+      document.title = `${formatDuration(tabClockSeconds)} · 蓝洞水族馆`;
+    } else {
+      document.title = baseTitle;
+    }
+    return () => {
+      document.title = baseTitle;
+    };
+  }, [snapshot.running, snapshot.challengeCompleted, tabClockSeconds]);
+
+  // Keep phone/tablet/projection display awake via Screen Wake Lock API while focusing or monitoring
+  useEffect(() => {
+    if (!snapshot.running) return;
+    const nav = navigator as Navigator & {
+      wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
+    };
+    if (!nav.wakeLock?.request) return;
+
+    let released = false;
+    let sentinel: { release: () => Promise<void> } | null = null;
+
+    const acquire = async () => {
+      if (released || document.hidden) return;
+      try {
+        sentinel = await nav.wakeLock!.request('screen');
+        if (released) {
+          await sentinel.release().catch(() => {});
+          sentinel = null;
+        }
+      } catch {
+        // Ignore if battery saver or browser policy declines wake lock
+      }
+    };
+
+    void acquire();
+    const onVisChange = () => {
+      if (!document.hidden && !released) {
+        void acquire();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisChange);
+
+    return () => {
+      released = true;
+      document.removeEventListener('visibilitychange', onVisChange);
+      if (sentinel) {
+        void sentinel.release().catch(() => {});
+        sentinel = null;
+      }
+    };
+  }, [snapshot.running]);
+
+  const handleExportArchive = useCallback(() => {
+    try {
+      const payload = exportArchivePayload(settingsRef.current, honorRef.current);
+      const blob = new Blob([payload], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const stamp = new Date().toISOString().slice(0, 10);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `blue-hole-archive-${stamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast('已导出海洋档案备份（含百鱼图鉴与历史记录）');
+    } catch {
+      showToast('导出海洋档案失败，请重试');
+    }
+  }, [showToast]);
+
+  const handleImportArchive = useCallback(
+    (rawJson: string) => {
+      const parsed = parseArchivePayload(rawJson);
+      if (!parsed) {
+        showToast('档案格式无效，请选择蓝洞水族馆导出的 JSON 文件');
+        return;
+      }
+      commitHonor(parsed.honor);
+      if (parsed.settingsPatch) {
+        updateSettings(parsed.settingsPatch);
+      }
+      setSettingsOpen(false);
+      showToast(
+        `已恢复海洋档案（已收集 ${parsed.honor.unlockedFishIds.length}/100 种生物）`,
+      );
+    },
+    [commitHonor, showToast, updateSettings],
+  );
 
   // Global keyboard shortcuts
   useEffect(() => {
@@ -1126,6 +1244,8 @@ export function App(): React.ReactElement {
                 lastFleeAlertAtMsRef.current = -Infinity;
                 setScareToken((t) => t + 1);
               }}
+              onExportArchive={handleExportArchive}
+              onImportArchive={handleImportArchive}
               onResetSession={handleRequestResetSession}
               onResetAquarium={handleRequestResetCatalog}
               onClose={() => setSettingsOpen(false)}

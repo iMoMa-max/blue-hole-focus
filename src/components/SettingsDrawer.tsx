@@ -1,14 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Bell,
   Compass,
   Cpu,
+  Download,
   Fish,
   Keyboard,
   Mic,
   RotateCcw,
   Sliders,
   Target,
+  Upload,
   Volume2,
   X,
   Zap,
@@ -46,6 +48,8 @@ interface SettingsDrawerProps {
   onUpdateSettings: (patch: Partial<QuietSettings>) => void;
   onPreviewSound: (mode: SoundAlertMode) => void;
   onTestScare: () => void;
+  onExportArchive?: () => void;
+  onImportArchive?: (rawJson: string) => void;
   onResetSession: () => void;
   onResetAquarium: () => void;
   onClose: () => void;
@@ -104,10 +108,13 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   onUpdateSettings,
   onPreviewSound,
   onTestScare,
+  onExportArchive,
+  onImportArchive,
   onResetSession,
   onResetAquarium,
   onClose,
 }) => {
+  const archiveInputRef = useRef<HTMLInputElement | null>(null);
   const [nativeDebug, setNativeDebug] = useState<NativeAudioDebugInfo | null>(null);
   const isFocus = workMode === 'focus';
 
@@ -620,7 +627,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
           </div>
 
           <p style={{ margin: 0, fontSize: '11.5px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-            实时合成深海低频水流与偶发礁石微气泡声，音色会随水域深度（Lv.1–Lv.6）渐变沉静。
+            实时合成深海低频水流、礁石微气泡与偶发远处座头鲸回响，音色会随水域深度（Lv.1–Lv.6）渐变沉静。
             {!isFocus && '（安静模式开启麦克风收音时将自动静音，避免回声干扰分贝计）'}
           </p>
 
@@ -642,14 +649,14 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
           </div>
         </section>
 
-        {/* Shortcuts & Resets */}
+        {/* Shortcuts, Backup & Resets */}
         <section
           className="glass-card"
           style={{ padding: '14px', display: 'flex', flexDirection: 'column', gap: '10px' }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 700 }}>
             <Keyboard size={15} style={{ color: '#a78bfa' }} />
-            <span>快捷键与重置</span>
+            <span>快捷键、档案备份与重置</span>
           </div>
           <div className="shortcut-grid">
             {activeShortcuts.map(([key, action]) => (
@@ -659,14 +666,61 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               </div>
             ))}
           </div>
+
+          {(onExportArchive || onImportArchive) && (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginTop: '2px' }}>
+              {onExportArchive && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={onExportArchive}
+                  style={{ justifyContent: 'center', fontSize: '12px' }}
+                  title="导出已解锁百鱼图鉴与历史记录为 JSON 文件"
+                >
+                  <Download size={13} />
+                  导出海洋档案
+                </button>
+              )}
+              {onImportArchive && (
+                <>
+                  <input
+                    ref={archiveInputRef}
+                    type="file"
+                    accept=".json,application/json"
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      void file
+                        .text()
+                        .then((text) => onImportArchive(text))
+                        .catch(() => {});
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => archiveInputRef.current?.click()}
+                    style={{ justifyContent: 'center', fontSize: '12px' }}
+                    title="从 JSON 备份文件恢复海洋图鉴与专注记录"
+                  >
+                    <Upload size={13} />
+                    导入海洋档案
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
           <button
             type="button"
             className="btn"
             onClick={onResetSession}
-            style={{ justifyContent: 'center', marginTop: '4px' }}
+            style={{ justifyContent: 'center', marginTop: '2px' }}
           >
             <RotateCcw size={14} />
-            重新开始本局（积分归零，保留图鉴）
+            重新开始本局（保留图鉴）
           </button>
           <button
             type="button"

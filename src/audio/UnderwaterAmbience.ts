@@ -19,6 +19,7 @@ export class UnderwaterAmbience {
   private lfoOsc: OscillatorNode | null = null;
   private lfoGain: GainNode | null = null;
   private bubbleTimer: number | null = null;
+  private whaleTimer: number | null = null;
 
   private active = false;
   private volume = 0.4;
@@ -141,6 +142,26 @@ export class UnderwaterAmbience {
     }
   }
 
+  private scheduleNextWhaleCall(initial = false): void {
+    this.clearWhaleTimer();
+    if (!this.active || typeof window === 'undefined') return;
+    const delayMs = initial
+      ? 14000 + Math.random() * 9000
+      : 26000 + Math.random() * 20000;
+    this.whaleTimer = window.setTimeout(() => {
+      if (!this.active) return;
+      this.triggerDistantWhaleCall();
+      this.scheduleNextWhaleCall(false);
+    }, delayMs);
+  }
+
+  private clearWhaleTimer(): void {
+    if (this.whaleTimer !== null) {
+      window.clearTimeout(this.whaleTimer);
+      this.whaleTimer = null;
+    }
+  }
+
   private triggerSoftBubbleCluster(): void {
     const ctx = this.ctx;
     const master = this.masterGain;
@@ -181,6 +202,97 @@ export class UnderwaterAmbience {
     }
   }
 
+  /**
+   * Synthesizes a distant, ocean-filtered humpback whale song echo with subtle vocal vibrato
+   * and cavern canyon delay so long deep-sea focus feels serene and expansive.
+   */
+  private triggerDistantWhaleCall(): void {
+    const ctx = this.ctx;
+    const master = this.masterGain;
+    if (!ctx || !master || ctx.state !== 'running') return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+
+    try {
+      const now = ctx.currentTime + 0.05;
+      const dur = 3.0 + Math.random() * 1.5;
+      const depthShift = 1 - (clampNumber(this.depthLevel, 1, 6) - 1) * 0.045;
+      const startFreq = (148 + Math.random() * 52) * depthShift;
+      const peakFreq = startFreq * (1.18 + Math.random() * 0.16);
+      const endFreq = startFreq * (0.76 + Math.random() * 0.09);
+
+      const fundamental = ctx.createOscillator();
+      fundamental.type = 'sine';
+      fundamental.frequency.setValueAtTime(startFreq, now);
+      fundamental.frequency.exponentialRampToValueAtTime(peakFreq, now + dur * 0.34);
+      fundamental.frequency.exponentialRampToValueAtTime(endFreq, now + dur);
+
+      const overtone = ctx.createOscillator();
+      overtone.type = 'triangle';
+      overtone.frequency.setValueAtTime(startFreq * 2.004, now);
+      overtone.frequency.exponentialRampToValueAtTime(peakFreq * 2.004, now + dur * 0.34);
+      overtone.frequency.exponentialRampToValueAtTime(endFreq * 2.004, now + dur);
+
+      const vibrato = ctx.createOscillator();
+      vibrato.type = 'sine';
+      vibrato.frequency.setValueAtTime(3.1 + Math.random() * 0.8, now);
+      const vibGain = ctx.createGain();
+      vibGain.gain.setValueAtTime(3.2, now);
+      vibrato.connect(vibGain);
+      vibGain.connect(fundamental.frequency);
+      vibGain.connect(overtone.frequency);
+
+      const overtoneGain = ctx.createGain();
+      overtoneGain.gain.setValueAtTime(0.24, now);
+
+      const voiceEnv = ctx.createGain();
+      const peakAmp = 0.058 + Math.random() * 0.018;
+      voiceEnv.gain.setValueAtTime(0.0001, now);
+      voiceEnv.gain.linearRampToValueAtTime(peakAmp, now + dur * 0.28);
+      voiceEnv.gain.setValueAtTime(peakAmp * 0.86, now + dur * 0.58);
+      voiceEnv.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+      const waterFilter = ctx.createBiquadFilter();
+      waterFilter.type = 'lowpass';
+      waterFilter.frequency.setValueAtTime(480 * depthShift, now);
+      waterFilter.Q.setValueAtTime(1.6, now);
+
+      // Single gentle underwater canyon reflection echo
+      const echoDelay = ctx.createDelay(1.2);
+      echoDelay.delayTime.setValueAtTime(0.46 + Math.random() * 0.14, now);
+      const echoGain = ctx.createGain();
+      echoGain.gain.setValueAtTime(0.36, now);
+
+      fundamental.connect(voiceEnv);
+      overtone.connect(overtoneGain);
+      overtoneGain.connect(voiceEnv);
+      voiceEnv.connect(waterFilter);
+
+      let outNode: AudioNode = waterFilter;
+      if (typeof ctx.createStereoPanner === 'function') {
+        const panner = ctx.createStereoPanner();
+        panner.pan.setValueAtTime((Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.4), now);
+        waterFilter.connect(panner);
+        outNode = panner;
+      }
+
+      outNode.connect(master);
+      outNode.connect(echoDelay);
+      echoDelay.connect(echoGain);
+      echoGain.connect(master);
+
+      fundamental.start(now);
+      overtone.start(now);
+      vibrato.start(now);
+
+      const stopAt = now + dur + 0.08;
+      fundamental.stop(stopAt);
+      overtone.stop(stopAt);
+      vibrato.stop(stopAt);
+    } catch {
+      // Ignore transient Web Audio synthesis errors
+    }
+  }
+
   public sync(options: { enabled: boolean; volume: number; level: number }): void {
     this.volume = clampNumber(options.volume, 0.05, 1.0);
     this.depthLevel = clampNumber(options.level, 1, 6);
@@ -188,6 +300,7 @@ export class UnderwaterAmbience {
     if (!options.enabled) {
       this.active = false;
       this.clearBubbleTimer();
+      this.clearWhaleTimer();
       if (this.ctx && this.masterGain) {
         const now = this.ctx.currentTime;
         this.masterGain.gain.cancelScheduledValues(now);
@@ -220,11 +333,15 @@ export class UnderwaterAmbience {
     if (this.bubbleTimer === null) {
       this.scheduleNextBubble();
     }
+    if (this.whaleTimer === null) {
+      this.scheduleNextWhaleCall(true);
+    }
   }
 
   public dispose(): void {
     this.active = false;
     this.clearBubbleTimer();
+    this.clearWhaleTimer();
     try {
       this.noiseSource?.stop();
       this.lfoOsc?.stop();

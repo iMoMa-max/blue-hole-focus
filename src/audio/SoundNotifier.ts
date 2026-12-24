@@ -76,6 +76,68 @@ export class SoundNotifier {
   }
 
   /**
+   * Serene ascending pentatonic singing-bowl chime for focus/quiet countdown completion.
+   */
+  playCompletionBell(volume = 0.55): void {
+    const safeVol = clampNumber(volume, 0.05, 1.0);
+    const ctx = this.getOrCreateContext();
+    if (!ctx) return;
+
+    const trigger = () => {
+      const now = ctx.currentTime + 0.02;
+      const master = ctx.createGain();
+      master.gain.setValueAtTime(safeVol * 0.72, now);
+      master.connect(ctx.destination);
+
+      // Warm C5 -> E5 -> G5 -> C6 meditative crystal/bowl resonance
+      const chord = [
+        { freq: 523.25, delay: 0.0, dur: 2.4, amp: 0.22 },
+        { freq: 659.25, delay: 0.16, dur: 2.2, amp: 0.19 },
+        { freq: 783.99, delay: 0.34, dur: 2.3, amp: 0.17 },
+        { freq: 1046.5, delay: 0.54, dur: 2.6, amp: 0.14 },
+      ];
+
+      chord.forEach(({ freq, delay, dur, amp }) => {
+        const start = now + delay;
+        const osc = ctx.createOscillator();
+        const overtone = ctx.createOscillator();
+        const g = ctx.createGain();
+        const og = ctx.createGain();
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, start);
+        overtone.type = 'sine';
+        overtone.frequency.setValueAtTime(freq * 2.002, start);
+
+        g.gain.setValueAtTime(0.0001, start);
+        g.gain.linearRampToValueAtTime(amp, start + 0.025);
+        g.gain.exponentialRampToValueAtTime(amp * 0.28, start + dur * 0.45);
+        g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+
+        og.gain.setValueAtTime(0.0001, start);
+        og.gain.linearRampToValueAtTime(amp * 0.22, start + 0.02);
+        og.gain.exponentialRampToValueAtTime(0.0001, start + dur * 0.55);
+
+        osc.connect(g);
+        overtone.connect(og);
+        g.connect(master);
+        og.connect(master);
+
+        osc.start(start);
+        overtone.start(start);
+        osc.stop(start + dur + 0.05);
+        overtone.stop(start + dur + 0.05);
+      });
+    };
+
+    if (ctx.state === 'suspended') {
+      ctx.resume().then(trigger).catch(() => {});
+    } else {
+      trigger();
+    }
+  }
+
+  /**
    * Crisp metallic wind chime: cascading high-register pentatonic chimes
    * with authentic tubular bell overtones (1x, 2.756x, 5.4x) and shimmering decay.
    */

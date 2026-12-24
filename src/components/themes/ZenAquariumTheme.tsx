@@ -64,6 +64,74 @@ export interface ZenAquariumThemeProps extends ThemeVisualProps {
   onAutoDowngrade?: (nextTier: ResolvedRenderTier) => void;
 }
 
+interface FoodMote {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  r: number;
+  alpha: number;
+  wobble: number;
+  life: number;
+}
+
+function computeAquariumViewScale(w: number, h: number): number {
+  if (w / Math.max(1, h) < 0.85) {
+    return Math.min(0.95, Math.max(0.68, w / 520));
+  }
+  return Math.min(1.65, Math.max(0.95, w / 1120));
+}
+
+function getHabitatBand(species: FishSpecies): {
+  minYFrac: number;
+  maxYFrac: number;
+  isGiant: boolean;
+  isBenthic: boolean;
+  isReef: boolean;
+} {
+  const k = species.kind;
+  const isGiant =
+    species.layer === 'bg' ||
+    k === 'whale' ||
+    k === 'shark' ||
+    k === 'manta' ||
+    k === 'turtle' ||
+    k === 'sunfish' ||
+    k === 'oarfish' ||
+    k === 'prehistoric';
+  if (isGiant) {
+    return { minYFrac: 0.13, maxYFrac: 0.5, isGiant: true, isBenthic: false, isReef: false };
+  }
+  const isBenthic =
+    k === 'crustacean' ||
+    k === 'octopus' ||
+    k === 'blobfish' ||
+    k === 'ribbon-eel' ||
+    k === 'anglerfish' ||
+    k === 'seahorse';
+  if (isBenthic) {
+    return { minYFrac: 0.56, maxYFrac: 0.83, isGiant: false, isBenthic: true, isReef: true };
+  }
+  const isReef =
+    k === 'clownfish' ||
+    k === 'butterflyfish' ||
+    k === 'angelfish' ||
+    k === 'blue-tang' ||
+    k === 'boxfish' ||
+    k === 'pufferfish' ||
+    k === 'parrotfish' ||
+    k === 'moorish-idol' ||
+    k === 'lionfish' ||
+    k === 'betta';
+  if (isReef) {
+    return { minYFrac: 0.34, maxYFrac: 0.78, isGiant: false, isBenthic: false, isReef: true };
+  }
+  if (k === 'jellyfish' || k === 'sea-angel') {
+    return { minYFrac: 0.16, maxYFrac: 0.74, isGiant: false, isBenthic: false, isReef: false };
+  }
+  return { minYFrac: 0.16, maxYFrac: 0.68, isGiant: false, isBenthic: false, isReef: false };
+}
+
 export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
   workMode,
   snapshot,
@@ -134,6 +202,9 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
   const bubblesRef = useRef<Bubble[]>([]);
   const shockwavesRef = useRef<Shockwave[]>([]);
   const siltsRef = useRef<SiltPuff[]>([]);
+  const foodMotesRef = useRef<FoodMote[]>([]);
+  const parallaxRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const lastWaterTapRef = useRef<{ x: number; y: number; at: number }>({ x: 0, y: 0, at: 0 });
   const pointerRef = useRef<{ x: number; y: number; active: boolean }>({
     x: -999,
     y: -999,
@@ -162,15 +233,14 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
         : species.layer === 'mid'
           ? 0.36 + Math.random() * 0.32
           : 0.7 + Math.random() * 0.28;
+    const habitat = getHabitatBand(species);
     const startX = fromEdge
       ? enterFromLeft
         ? -26
         : w + 26
-      : w * (0.16 + Math.random() * 0.68);
+      : w * (0.18 + Math.random() * 0.64);
     const startY =
-      species.layer === 'bg'
-        ? h * (0.2 + Math.random() * 0.28)
-        : h * (0.22 + Math.random() * 0.52);
+      h * (habitat.minYFrac + Math.random() * Math.max(0.08, habitat.maxYFrac - habitat.minYFrac));
     const segSpacing = Math.max(4, species.baseSize * 0.22);
     const hideLeft = Math.random() > 0.5;
 
@@ -212,6 +282,7 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
     }
     entitiesRef.current = initialSpecies.map((sp) => makeFishEntity(sp, w, h, false));
     entitiesRef.current.sort((a, b) => a.depth - b.depth);
+    foodMotesRef.current = [];
     spawnElapsedRef.current = 0;
     stateRef.current.onTankResidentsChange(initialSpecies.map((sp) => sp.id));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -561,7 +632,18 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
       const currentLevel = lvlProg.current.level;
       const lightMode = cfg.displayMode === 'light';
       const growthScale = computeFishGrowthScale(snap.quietSeconds);
-      const viewScale = Math.min(1.65, Math.max(0.95, w / 1120));
+      const viewScale = computeAquariumViewScale(w, h);
+
+      // Smoothly damp 3-layer glass-wall parallax toward pointer position (returns serenely to 0 on leave)
+      const targetParallaxX = pointerRef.current.active
+        ? -((pointerRef.current.x / Math.max(1, w)) * 2 - 1)
+        : 0;
+      const targetParallaxY = pointerRef.current.active
+        ? -((pointerRef.current.y / Math.max(1, h)) * 2 - 1)
+        : 0;
+      const parallaxEase = 1 - Math.pow(0.05, dt);
+      parallaxRef.current.x += (targetParallaxX - parallaxRef.current.x) * parallaxEase;
+      parallaxRef.current.y += (targetParallaxY - parallaxRef.current.y) * parallaxEase;
 
       // Live decibel, rolling quiet-room ambient floor & sudden spike tracking (Quiet Mode only)
       let scare = 0;
@@ -672,6 +754,7 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
         entitiesRef.current,
         bubblesRef.current,
         scare,
+        parallaxRef.current,
       );
 
       // Seabed Silt Clouds stirred up by acoustic shockwaves
@@ -697,7 +780,42 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
         ctx.fill();
       }
 
-      // 11) BOIDS FLOCKING + FLEE-OUT DEPARTURE + ARTICULATED SPINE SIMULATION
+      // Gently drifting micro-plankton food motes (scattered by double-tap/double-click on water)
+      const motes = foodMotesRef.current;
+      for (let m = motes.length - 1; m >= 0; m -= 1) {
+        const mote = motes[m];
+        mote.life -= dt;
+        mote.wobble += dt * 2.2;
+        mote.vx *= Math.pow(0.22, dt);
+        mote.x += (mote.vx + Math.sin(mote.wobble) * 9) * dt;
+        mote.y += mote.vy * dt;
+        if (mote.y > h * 0.855 || mote.life <= 0) {
+          mote.alpha -= dt * 1.4;
+        }
+        if (mote.alpha <= 0.02) {
+          motes.splice(m, 1);
+          continue;
+        }
+
+        const fade = Math.min(1, mote.alpha, mote.life * 0.7);
+        ctx.save();
+        ctx.fillStyle = lightMode
+          ? `rgba(254, 240, 138, ${(fade * 0.28).toFixed(3)})`
+          : `rgba(253, 224, 71, ${(fade * 0.22).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(mote.x, mote.y, mote.r * 2.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = lightMode
+          ? `rgba(254, 249, 195, ${(fade * 0.92).toFixed(3)})`
+          : `rgba(254, 243, 199, ${(fade * 0.9).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(mote.x, mote.y, mote.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 11) BOIDS FLOCKING + HABITAT ECOLOGY + FEEDING + ARTICULATED SPINE SIMULATION
       const fishes = entitiesRef.current;
       // Staggered 3D fish pool pre-pass (max 1 new 3D mesh per frame; others seamlessly use 2D until ready)
       if (use3D && stage3D) {
@@ -750,7 +868,8 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
           fish.scaredLevel +=
             (effectiveTargetScare - fish.scaredLevel) * Math.min(1, dt * reactRate);
 
-          const isLargeBg = fish.species.layer === 'bg';
+          const habitat = getHabitatBand(fish.species);
+          const isLargeBg = habitat.isGiant;
           const isJelly =
             fish.species.kind === 'jellyfish' || fish.species.kind === 'sea-angel';
           const baseCruise = fish.species.speed * (isLargeBg ? 26 : 36);
@@ -795,11 +914,101 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
             }
           }
 
+          // Natural ocean hierarchy: small fish gently part to give way when pelagic giants glide nearby
+          if (!isLargeBg && !isJelly) {
+            for (let j = 0; j < fishes.length; j += 1) {
+              if (i === j) continue;
+              const other = fishes[j];
+              if (other.fleeing || other.species.layer !== 'bg') continue;
+              const gdx = fish.x - other.x;
+              const gdy = fish.y - other.y;
+              const gd = Math.hypot(gdx, gdy);
+              if (gd > 8 && gd < 148) {
+                const yieldPush = ((148 - gd) / 148) * 46 * dt;
+                fish.vx += (gdx / gd) * yieldPush;
+                fish.vy += (gdy / gd) * yieldPush * 0.85;
+              }
+            }
+          }
+
+          // Zero-UI plankton feeding attraction: nearby curious fish glide over to nibble scattered morsels
+          let chasingFood = false;
+          if (
+            motes.length > 0 &&
+            !isLargeBg &&
+            !isJelly &&
+            fish.scaredLevel < 0.25 &&
+            hoveredFishUidRef.current !== fish.uid
+          ) {
+            let bestIdx = -1;
+            let bestDist = 290;
+            for (let m = 0; m < motes.length; m += 1) {
+              const md = Math.hypot(motes[m].x - fish.x, motes[m].y - fish.y);
+              if (md < bestDist) {
+                bestDist = md;
+                bestIdx = m;
+              }
+            }
+            if (bestIdx >= 0) {
+              chasingFood = true;
+              const targetMote = motes[bestIdx];
+              const fdx = targetMote.x - fish.x;
+              const fdy = targetMote.y - fish.y;
+              if (bestDist < 20) {
+                // Nibbled! Remove plankton grain and emit a gentle bubble + tiny water shimmer
+                motes.splice(bestIdx, 1);
+                shockwavesRef.current.push({
+                  x: targetMote.x,
+                  y: targetMote.y,
+                  r: 2,
+                  maxR: 26,
+                  alpha: 0.34,
+                  hue: 'rgba(254, 240, 138,',
+                });
+                if (bubblesRef.current.length < 110) {
+                  bubblesRef.current.push({
+                    x: targetMote.x / Math.max(1, w),
+                    y: targetMote.y / Math.max(1, h),
+                    r: 1.4 + Math.random() * 1.4,
+                    vy: 0.05 + Math.random() * 0.03,
+                    wobble: Math.random() * Math.PI * 2,
+                    isPanic: false,
+                    life: 5,
+                  });
+                }
+              } else {
+                const pull = 78 * dt;
+                fish.vx += (fdx / bestDist) * pull;
+                fish.vy += (fdy / bestDist) * pull * 0.82;
+              }
+            }
+          }
+
+          // Clownfish subtly linger around the swaying reef sea anemones when calm
+          if (
+            !chasingFood &&
+            fish.species.kind === 'clownfish' &&
+            fish.scaredLevel < 0.2 &&
+            hoveredFishUidRef.current !== fish.uid
+          ) {
+            const leftDist = Math.abs(fish.x - w * 0.225);
+            const rightDist = Math.abs(fish.x - w * 0.765);
+            const homeX = leftDist <= rightDist ? w * 0.225 : w * 0.765;
+            const homeY = h * 0.74;
+            const hdx = homeX - fish.x;
+            const hdy = homeY - fish.y;
+            const hd = Math.hypot(hdx, hdy);
+            if (hd > 110 && hd < 340) {
+              fish.vx += (hdx / hd) * 8 * dt;
+              fish.vy += (hdy / hd) * 6 * dt;
+            }
+          }
+
           // Gently slow a fish when hovered so clicking/tapping to inspect its Wiki bio is effortless
           if (hoveredFishUidRef.current === fish.uid) {
             fish.vx *= Math.pow(0.45, dt);
             fish.vy *= Math.pow(0.45, dt);
-          } else if (pointerRef.current.active && !isLargeBg) {
+          } else if (pointerRef.current.active && !isLargeBg && !chasingFood) {
             // Subtle organic water-displacement avoidance when cursor glides right next to a fish
             const pdx = fish.x - pointerRef.current.x;
             const pdy = fish.y - pointerRef.current.y;
@@ -832,31 +1041,34 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
             const drag = Math.pow(0.42, dt);
             fish.vx *= drag;
             fish.vy *= drag;
-          } else {
+          } else if (!chasingFood) {
             const dir = fish.vx >= 0 ? 1 : -1;
             fish.vx += (dir * baseCruise - fish.vx) * Math.min(1, dt * 1.25);
             fish.vy += Math.sin(timeSec * 0.42 + seed) * 5.2 * dt;
             fish.vy *= Math.pow(0.28, dt);
           }
 
-          // Blue Hole canyon-wall aware horizontal steering + natural depth bounds
-          const canyon = sampleCanyonSafeBounds(fish.y / Math.max(1, h), w);
+          // Blue Hole canyon-wall aware horizontal steering + species-specific natural depth band
+          const canyon = sampleCanyonSafeBounds(fish.y / Math.max(1, h), w, h);
           const extraInset = isLargeBg ? w * 0.04 : 0;
           const minX = canyon.minX + extraInset;
           const maxX = canyon.maxX - extraInset;
-          const minY = isLargeBg ? h * 0.13 : h * 0.11;
-          const maxY = isLargeBg ? h * 0.58 : h * 0.8;
+          const minY = h * habitat.minYFrac;
+          const maxY = h * habitat.maxYFrac;
           if (fish.x < minX && fish.x > -10) fish.vx += 84 * dt;
           if (fish.x > maxX && fish.x < w + 10) fish.vx -= 84 * dt;
-          if (fish.y < minY) fish.vy += 48 * dt;
-          if (fish.y > maxY) fish.vy -= 48 * dt;
+          if (!chasingFood) {
+            if (fish.y < minY) fish.vy += 42 * dt;
+            if (fish.y > maxY) fish.vy -= 42 * dt;
+          }
 
           if (!isJelly) {
-            const maxVy = baseCruise * 0.38;
+            const maxVy = baseCruise * (chasingFood ? 0.85 : 0.38);
             fish.vy = Math.max(-maxVy, Math.min(maxVy, fish.vy));
           }
 
-          const maxCalmSpd = baseCruise * (fish.scaredLevel >= 0.24 ? 1.85 : 1.55);
+          const maxCalmSpd =
+            baseCruise * (fish.scaredLevel >= 0.24 ? 1.85 : chasingFood ? 1.72 : 1.55);
           const spd = Math.hypot(fish.vx, fish.vy);
           if (spd > maxCalmSpd) {
             fish.vx = (fish.vx / spd) * maxCalmSpd;
@@ -982,7 +1194,16 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
       }
 
       // Foreground Reef Overhangs, Caustic Rim Light, Anemones & Depth Bokeh (fish swim naturally behind!)
-      envRenderer.drawForeground(overlayCtx, w, h, timeSec, dt, currentLevel, lightMode);
+      envRenderer.drawForeground(
+        overlayCtx,
+        w,
+        h,
+        timeSec,
+        dt,
+        currentLevel,
+        lightMode,
+        parallaxRef.current,
+      );
 
       // Smooth Acoustic Ripple Rings
       shockwavesRef.current = shockwavesRef.current.filter((sw) => sw.alpha > 0.015);
@@ -1049,7 +1270,8 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
 
   const hitTestFish = (x: number, y: number): FishEntity | null => {
     const w = stageRef.current?.clientWidth || 1200;
-    const viewScale = Math.min(1.65, Math.max(0.95, w / 1120));
+    const h = stageRef.current?.clientHeight || 640;
+    const viewScale = computeAquariumViewScale(w, h);
     const growthScale = computeFishGrowthScale(stateRef.current.snapshot.quietSeconds);
     const fishes = entitiesRef.current;
     const stage3D = stage3DRef.current;
@@ -1131,7 +1353,52 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
       stateRef.current.onSelectFish?.(hit.species);
       return;
     }
-    // Realistic concentric water ripple + micro-bubbles + subtle nearby fish reaction on water tap
+
+    const nowMs = performance.now();
+    const lastTap = lastWaterTapRef.current;
+    const isDoubleWaterTap =
+      nowMs - lastTap.at < 380 && Math.hypot(x - lastTap.x, y - lastTap.y) < 46;
+    if (isDoubleWaterTap) {
+      lastWaterTapRef.current = { x: 0, y: 0, at: 0 };
+      // Double-tap / double-click on water scatters gentle glowing micro-plankton morsels for fish to nibble!
+      const count = 7;
+      for (let m = 0; m < count && foodMotesRef.current.length < 24; m += 1) {
+        const angle = (m / count) * Math.PI * 2 + Math.random() * 0.6;
+        const spread = 20 + Math.random() * 32;
+        foodMotesRef.current.push({
+          x: x + Math.cos(angle) * (6 + Math.random() * 14),
+          y: y + Math.sin(angle) * (3 + Math.random() * 8),
+          vx: Math.cos(angle) * spread,
+          vy: 13 + Math.random() * 10,
+          r: 1.5 + Math.random() * 0.85,
+          alpha: 0.92,
+          wobble: Math.random() * Math.PI * 2,
+          life: 13 + Math.random() * 4,
+        });
+      }
+      shockwavesRef.current.push(
+        {
+          x,
+          y,
+          r: 3,
+          maxR: 72,
+          alpha: 0.44,
+          hue: 'rgba(254, 240, 138,',
+        },
+        {
+          x,
+          y,
+          r: 1,
+          maxR: 44,
+          alpha: 0.34,
+          hue: 'rgba(186, 230, 253,',
+        },
+      );
+      return;
+    }
+    lastWaterTapRef.current = { x, y, at: nowMs };
+
+    // Realistic concentric water ripple + micro-bubbles + subtle nearby fish reaction on single water tap
     shockwavesRef.current.push(
       {
         x,

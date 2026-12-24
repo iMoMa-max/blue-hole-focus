@@ -5,6 +5,10 @@ import {
   computeCalibratedGainAndBaseline,
 } from '../audio/AudioMonitor';
 import {
+  computeEnvironmentScale,
+  sampleCanyonSafeBounds,
+} from '../components/themes/blueHoleEnvironment';
+import {
   drawArticulatedCreature,
   FishEntity,
   updateFishSpine,
@@ -40,8 +44,10 @@ import { FISH_WIKI_PROFILES, getFishWikiProfile, getWikipediaUrls } from './fish
 import {
   appendSessionToHonor,
   createDefaultHonorProfile,
+  exportArchivePayload,
   loadHonorProfile,
   loadSettings,
+  parseArchivePayload,
   recordFishArrivalToHonor,
   recordFishCatalogToHonor,
   resetFishCatalogInHonor,
@@ -1169,5 +1175,57 @@ describe('Quiet Mode vs Focus Mode separation', () => {
     // Noise scares fish -> interruptStreak resets continuous streak immediately
     engine.interruptStreak();
     expect(engine.getSnapshot().currentStreakSeconds).toBe(0);
+  });
+
+  it('exports and safely restores JSON marine archive backups while filtering invalid species', () => {
+    const honor = {
+      ...createDefaultHonorProfile(),
+      totalQuietMinutes: 42.5,
+      completedChallenges: 3,
+      unlockedFishIds: ['clownfish', 'blue-tang'],
+      fishCatchCounts: { clownfish: 5, 'blue-tang': 2 },
+    };
+    const settings = makeSettings({
+      workMode: 'focus',
+      displayMode: 'light',
+      ambientSoundEnabled: true,
+      ambientVolume: 0.65,
+    });
+
+    const json = exportArchivePayload(settings, honor);
+    const restored = parseArchivePayload(json);
+    expect(restored).not.toBeNull();
+    expect(restored?.honor.unlockedFishIds).toEqual(['clownfish', 'blue-tang']);
+    expect(restored?.honor.fishCatchCounts).toEqual({ clownfish: 5, 'blue-tang': 2 });
+    expect(restored?.honor.totalQuietMinutes).toBeCloseTo(42.5, 2);
+    expect(restored?.settingsPatch?.displayMode).toBe('light');
+    expect(restored?.settingsPatch?.ambientSoundEnabled).toBe(true);
+
+    // Reject malformed JSON and strip unknown species IDs safely
+    expect(parseArchivePayload('{bad json')).toBeNull();
+    expect(parseArchivePayload('{"hello":"world"}')).toBeNull();
+    const filtered = parseArchivePayload(
+      JSON.stringify({
+        honor: {
+          unlockedFishIds: ['clownfish', 'non-existent-monster'],
+          fishCatchCounts: { clownfish: 3, 'non-existent-monster': 9 },
+        },
+      }),
+    );
+    expect(filtered?.honor.unlockedFishIds).toEqual(['clownfish']);
+    expect(filtered?.honor.fishCatchCounts).toEqual({ clownfish: 3 });
+  });
+
+  it('adapts Blue Hole reef scale and canyon corridor gracefully for portrait mobile screens', () => {
+    // Desktop landscape keeps standard 1.0 scale
+    expect(computeEnvironmentScale(1280, 800)).toBeCloseTo(1.0, 2);
+    // iPhone portrait (390x844) scales reef flora down cleanly instead of crowding at 0.78
+    expect(computeEnvironmentScale(390, 844)).toBeLessThan(0.55);
+
+    const desktopBounds = sampleCanyonSafeBounds(0.5, 1280, 800);
+    const portraitBounds = sampleCanyonSafeBounds(0.5, 390, 844);
+    const desktopOpenRatio = (desktopBounds.maxX - desktopBounds.minX) / 1280;
+    const portraitOpenRatio = (portraitBounds.maxX - portraitBounds.minX) / 390;
+    expect(portraitOpenRatio).toBeGreaterThan(desktopOpenRatio);
   });
 });

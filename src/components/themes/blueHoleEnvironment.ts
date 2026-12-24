@@ -248,12 +248,30 @@ export function sampleSeabedSurfaceY(nx: number, h: number): number {
   return base + bowl + undulation;
 }
 
+/** Responsive flora/reef scale that keeps narrow portrait screens airy while preserving desktop density. */
+export function computeEnvironmentScale(w: number, h: number): number {
+  const isPortrait = w / Math.max(1, h) < 0.85;
+  const minScale = isPortrait ? 0.48 : 0.76;
+  return clamp(w / 1280, minScale, 1.25);
+}
+
+/** Relaxes Blue Hole limestone canyon wall width on portrait mobile screens so the water shaft stays spacious. */
+function computeCanyonWidthFactor(w: number, h: number): number {
+  const aspect = w / Math.max(1, h);
+  if (aspect >= 0.85) return 1;
+  return clamp(0.62 + ((aspect - 0.42) / 0.43) * 0.38, 0.62, 1);
+}
+
 /**
  * Computes the open-water horizontal bounds inside the Blue Hole limestone canyon walls at
  * normalized vertical depth `ny` (0 = surface, 1 = seabed) so swimming fish steer naturally
  * inside the sinkhole instead of clipping into rock walls.
  */
-export function sampleCanyonSafeBounds(ny: number, w: number): { minX: number; maxX: number } {
+export function sampleCanyonSafeBounds(
+  ny: number,
+  w: number,
+  h = w * 0.625,
+): { minX: number; maxX: number } {
   const t = clamp(ny, 0, 1);
   const wallProfile =
     t < 0.16
@@ -261,7 +279,8 @@ export function sampleCanyonSafeBounds(ny: number, w: number): { minX: number; m
       : t < 0.68
         ? 0.62 + (t - 0.16) * 0.32
         : 0.78 + Math.pow((t - 0.68) / 0.32, 1.45) * 0.75;
-  const pad = w * (0.092 * wallProfile + 0.025);
+  const widthFactor = computeCanyonWidthFactor(w, h);
+  const pad = w * (0.092 * wallProfile * widthFactor + 0.025 * widthFactor);
   return {
     minX: pad,
     maxX: Math.max(pad + 40, w - pad),
@@ -1689,9 +1708,10 @@ export class BlueHoleEnvironmentRenderer {
     ctx.fillRect(0, 0, w, h);
 
     // 2) Far Eroded Blue Hole Sinkhole Canyon Drop-Off Walls (high-res organic limestone, NO vector outline!)
+    const canyonWidthFactor = computeCanyonWidthFactor(w, h);
     const drawCanyonWall = (side: -1 | 1, depthLayer: 0 | 1) => {
       const isNear = depthLayer === 1;
-      const wallWidth = w * (isNear ? 0.105 : 0.185);
+      const wallWidth = w * (isNear ? 0.105 : 0.185) * canyonWidthFactor;
       const startX = side < 0 ? 0 : w;
       const innerSign = side < 0 ? 1 : -1;
       const seed = (side < 0 ? 17 : 53) + depthLayer * 31 + level * 7;
@@ -2112,7 +2132,7 @@ export class BlueHoleEnvironmentRenderer {
 
     // 4) Rich Natural Reef Coral Ecosystem (water-absorbed natural marine palette!)
     const isDeep = level >= 4;
-    const scale = clamp(w / 1280, 0.78, 1.25);
+    const scale = computeEnvironmentScale(w, h);
 
     drawTableCoral(
       ctx,
@@ -2252,15 +2272,16 @@ export class BlueHoleEnvironmentRenderer {
     const rockColors = lightMode ? biome.rockLight : biome.rockDark;
     const rayRgb = lightMode ? biome.rayRgbLight : biome.rayRgbDark;
     const topSheenAlpha = (lightMode ? 0.28 : 0.18) * biome.sunlightIntensity;
-    const scale = clamp(w / 1280, 0.78, 1.25);
+    const scale = computeEnvironmentScale(w, h);
+    const isPortrait = w / Math.max(1, h) < 0.85;
 
     const drawForegroundCaveOutcrop = (side: -1 | 1) => {
       const isLeft = side < 0;
       const anchorX = isLeft ? 0 : w;
       const dir = isLeft ? 1 : -1;
-      const rw = Math.min(w * 0.2, 260 * scale);
+      const rw = Math.min(w * (isPortrait ? 0.175 : 0.2), 260 * scale);
       const baseY = h + 16;
-      const topY = h * 0.785;
+      const topY = h * (isPortrait ? 0.815 : 0.785);
       const seed = isLeft ? 911 + level : 922 + level;
 
       // High-resolution organic craggy reef slope silhouette (34 points, zero blocky edges!)
@@ -2338,6 +2359,7 @@ export class BlueHoleEnvironmentRenderer {
     fishes: FishEntity[],
     bubbles: Bubble[],
     scareLevel: number,
+    parallax?: { x: number; y: number },
   ): void {
     const biome = LEVEL_BIOMES[level] ?? LEVEL_BIOMES[1];
     this.ensureCaches(w, h, dpr, level, lightMode);
@@ -2365,27 +2387,31 @@ export class BlueHoleEnvironmentRenderer {
         ? this.levelTransition * this.levelTransition * (3 - 2 * this.levelTransition)
         : 1;
 
+    const px = clamp(parallax?.x ?? 0, -1, 1);
+    const py = clamp(parallax?.y ?? 0, -1, 1);
+    const farX = px * 5;
+    const farY = py * 3;
+    const midX = px * 9;
+    const midY = py * 4;
+
     // 1) Pre-baked Blue Hole water column, canyon walls, ridges, glacial ice & sunken stone pillars
     if (transEase < 0.999 && this.prevBackdropCache.width > 0) {
-      ctx.drawImage(this.prevBackdropCache, 0, 0, w, h);
+      ctx.drawImage(this.prevBackdropCache, -6 + farX, -4 + farY, w + 12, h + 8);
       ctx.save();
       ctx.globalAlpha = transEase;
-      ctx.drawImage(this.backdropCache, 0, 0, w, h);
+      ctx.drawImage(this.backdropCache, -6 + farX, -4 + farY, w + 12, h + 8);
       ctx.restore();
     } else {
-      ctx.drawImage(this.backdropCache, 0, 0, w, h);
+      ctx.drawImage(this.backdropCache, -6 + farX, -4 + farY, w + 12, h + 8);
     }
 
-    // 2) Angled Feathered Volumetric Tyndall God Rays
+    // 2–5) Far atmospheric water-column layer (crepuscular rays, surface, distant shoals, bg kelp)
+    ctx.save();
+    ctx.translate(farX, farY);
     this.drawVolumetricGodRays(ctx, w, h, timeSec, lightMode, biome, isRealtimeTier);
-
-    // 3) Realistic Ocean Surface Underside (Snell's window refraction + dive boat underside)
     this.drawOceanSurfaceUnderside(ctx, w, h, timeSec, lightMode, biome);
-
-    // 4) Distant Misty Background Shoals
     this.drawDistantShoals(ctx, w, h, timeSec, dt, lightMode, biome, scareLevel);
 
-    // 5) Distant Misty Background Kelp
     for (const k of this.kelpStands) {
       if (k.layer !== 'bg') continue;
       drawRealisticKelpStand(
@@ -2401,23 +2427,43 @@ export class BlueHoleEnvironmentRenderer {
         level,
       );
     }
+    ctx.restore();
 
-    // 6) Pre-baked Sculpted Coral Sandbed, Hillshaded Boulders & Organic Reef Corals
+    // 6) Pre-baked Sculpted Coral Sandbed, Hillshaded Boulders & Organic Reef Corals (overscanned for parallax)
     if (transEase < 0.999 && this.prevSeabedCache.width > 0) {
       ctx.save();
       ctx.globalAlpha = 1 - transEase;
-      ctx.drawImage(this.prevSeabedCache, 0, this.seabedTopY, w, this.seabedCssH);
+      ctx.drawImage(
+        this.prevSeabedCache,
+        -10 + midX,
+        this.seabedTopY - 4 + midY,
+        w + 20,
+        this.seabedCssH + 8,
+      );
       ctx.globalAlpha = transEase;
-      ctx.drawImage(this.seabedCache, 0, this.seabedTopY, w, this.seabedCssH);
+      ctx.drawImage(
+        this.seabedCache,
+        -10 + midX,
+        this.seabedTopY - 4 + midY,
+        w + 20,
+        this.seabedCssH + 8,
+      );
       ctx.restore();
     } else {
-      ctx.drawImage(this.seabedCache, 0, this.seabedTopY, w, this.seabedCssH);
+      ctx.drawImage(
+        this.seabedCache,
+        -10 + midX,
+        this.seabedTopY - 4 + midY,
+        w + 20,
+        this.seabedCssH + 8,
+      );
     }
 
-    // 7) Animated True Voronoi Underwater Caustics Projected onto Sand (30fps offscreen composite)
+    // 7–10) Seabed-locked animated layer (Voronoi caustics, runes, plumes, sea fans, kelp, anemones, fish shadows)
+    ctx.save();
+    ctx.translate(midX, midY);
     this.drawProjectedVoronoiCaustics(ctx, w, h, timeSec, level, lightMode, biome);
 
-    // 8) Lv.5-6 Ancient Carved Runes & Lv.4-6 Hydrothermal Mist Plumes
     if (level >= 5) {
       this.drawAncientRunes(ctx, w, h, level, timeSec);
     }
@@ -2425,8 +2471,7 @@ export class BlueHoleEnvironmentRenderer {
       this.drawHydrothermalPlumes(ctx, w, h, timeSec, level, lightMode);
     }
 
-    // 9) Living Swaying Gorgonian Sea Fans, Detailed Kelp & Natural Sea Anemones
-    const scale = clamp(w / 1280, 0.78, 1.25);
+    const scale = computeEnvironmentScale(w, h);
     for (const fan of this.seaFans) {
       const sprite = this.seaFanSprites[fan.spriteIdx];
       const fx = w * fan.nx;
@@ -2483,8 +2528,8 @@ export class BlueHoleEnvironmentRenderer {
       this.shadowSprite,
     );
 
-    // 10) Soft Cast Shadows on the Seabed Beneath Low-Swimming Fish (zero-GC sprite)
     this.drawFishSeabedShadows(ctx, w, h, fishes, lightMode);
+    ctx.restore();
 
     // 11) Volumetric Marine Snow
     this.drawMarineSnow(ctx, w, h, timeSec, dt, lightMode, level, biome, 'bg');
@@ -2501,30 +2546,57 @@ export class BlueHoleEnvironmentRenderer {
     dt: number,
     level: number,
     lightMode: boolean,
+    parallax?: { x: number; y: number },
   ): void {
     const biome = LEVEL_BIOMES[level] ?? LEVEL_BIOMES[1];
-    const scale = clamp(w / 1280, 0.78, 1.25);
+    const scale = computeEnvironmentScale(w, h);
+    const isPortrait = w / Math.max(1, h) < 0.85;
     const transEase =
       this.levelTransition < 1
         ? this.levelTransition * this.levelTransition * (3 - 2 * this.levelTransition)
         : 1;
 
-    // 1) Pre-baked hillshaded foreground reef cave overhangs
+    const px = clamp(parallax?.x ?? 0, -1, 1);
+    const py = clamp(parallax?.y ?? 0, -1, 1);
+    const fgX = px * 14;
+    const fgY = py * 6;
+
+    // 1) Pre-baked hillshaded foreground reef cave overhangs (overscanned for crisp parallax)
     if (transEase < 0.999 && this.prevForegroundCache.width > 0) {
       ctx.save();
       ctx.globalAlpha = 1 - transEase;
-      ctx.drawImage(this.prevForegroundCache, 0, this.fgTopY, w, this.fgCssH);
+      ctx.drawImage(
+        this.prevForegroundCache,
+        -16 + fgX,
+        this.fgTopY - 6 + fgY,
+        w + 32,
+        this.fgCssH + 12,
+      );
       ctx.globalAlpha = transEase;
-      ctx.drawImage(this.foregroundCache, 0, this.fgTopY, w, this.fgCssH);
+      ctx.drawImage(
+        this.foregroundCache,
+        -16 + fgX,
+        this.fgTopY - 6 + fgY,
+        w + 32,
+        this.fgCssH + 12,
+      );
       ctx.restore();
     } else {
-      ctx.drawImage(this.foregroundCache, 0, this.fgTopY, w, this.fgCssH);
+      ctx.drawImage(
+        this.foregroundCache,
+        -16 + fgX,
+        this.fgTopY - 6 + fgY,
+        w + 32,
+        this.fgCssH + 12,
+      );
     }
 
-    // 2) Subtle animated Voronoi caustic shimmer kissing the sunlit upper shoulder of foreground caves
+    // 2–3) Foreground cave-locked caustics & rock-clinging anemones
+    ctx.save();
+    ctx.translate(fgX, fgY);
     if (biome.sunlightIntensity > 0.3 && this.causticScratch.width > 0) {
-      const rw = Math.min(w * 0.2, 260 * scale);
-      const topY = h * 0.78;
+      const rw = Math.min(w * (isPortrait ? 0.175 : 0.2), 260 * scale);
+      const topY = h * (isPortrait ? 0.81 : 0.78);
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
       ctx.globalAlpha = (lightMode ? 0.28 : 0.18) * biome.sunlightIntensity;
@@ -2558,12 +2630,12 @@ export class BlueHoleEnvironmentRenderer {
       ctx.restore();
     }
 
-    // 3) Foreground rock-clinging organic sea anemones
     const isDeep = level >= 4;
+    const anemoneY = h * (isPortrait ? 0.892 : 0.878);
     drawRealisticAnemone(
       ctx,
       w * 0.062,
-      h * 0.878,
+      anemoneY,
       0.86 * scale,
       timeSec + 0.6,
       '#642846',
@@ -2575,7 +2647,7 @@ export class BlueHoleEnvironmentRenderer {
     drawRealisticAnemone(
       ctx,
       w * 0.938,
-      h * 0.878,
+      anemoneY,
       0.88 * scale,
       timeSec + 2.4,
       '#1a4b64',
@@ -2584,9 +2656,13 @@ export class BlueHoleEnvironmentRenderer {
       isDeep,
       this.shadowSprite,
     );
+    ctx.restore();
 
-    // 4) Soft Out-of-Focus Foreground Depth-of-Field Bokeh Motes
+    // 4) Soft Out-of-Focus Foreground Depth-of-Field Bokeh Motes (extra shallow-DoF parallax)
+    ctx.save();
+    ctx.translate(fgX * 1.35, fgY * 1.35);
     this.drawMarineSnow(ctx, w, h, timeSec, dt, lightMode, level, biome, 'fg');
+    ctx.restore();
   }
 
   private drawVolumetricGodRays(

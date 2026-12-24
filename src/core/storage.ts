@@ -338,3 +338,152 @@ export function appendSessionToHonor(
   saveHonorProfile(updated);
   return updated;
 }
+
+export interface BlueHoleArchiveBackup {
+  format: 'blue-hole-focus-archive';
+  version: 1;
+  exportedAt: string;
+  honor: ClassHonorProfile;
+  settings: Partial<QuietSettings>;
+}
+
+/**
+ * Serializes Marinca fish collection, focus/quiet session history, and key user preferences
+ * into a portable JSON backup file for cross-device migration.
+ */
+export function exportArchivePayload(
+  settings: QuietSettings,
+  honor: ClassHonorProfile,
+): string {
+  const backup: BlueHoleArchiveBackup = {
+    format: 'blue-hole-focus-archive',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    honor: {
+      ...honor,
+      aquariumPoints: 0,
+      tankFishIds: null,
+      recentSessions: honor.recentSessions.slice(0, MAX_RECENT_SESSIONS).map(slimSummary),
+    },
+    settings: {
+      workMode: settings.workMode,
+      displayMode: settings.displayMode,
+      graphicsQuality: settings.graphicsQuality,
+      challengeDurationSeconds: settings.challengeDurationSeconds,
+      aquariumSpawnIntervalSec: settings.aquariumSpawnIntervalSec,
+      aquariumNoiseFleeCount: settings.aquariumNoiseFleeCount,
+      aquariumSensitivity: settings.aquariumSensitivity,
+      soundAlertMode: settings.soundAlertMode,
+      alertVolume: settings.alertVolume,
+      ambientSoundEnabled: settings.ambientSoundEnabled,
+      ambientVolume: settings.ambientVolume,
+    },
+  };
+  return JSON.stringify(backup, null, 2);
+}
+
+/**
+ * Validates and sanitizes an imported JSON archive backup string.
+ * Returns null if the JSON is malformed or missing valid Blue Hole archive data.
+ */
+export function parseArchivePayload(
+  rawJson: string,
+): { honor: ClassHonorProfile; settingsPatch: Partial<QuietSettings> | null } | null {
+  try {
+    const parsed = JSON.parse(rawJson) as Partial<BlueHoleArchiveBackup> &
+      Partial<ClassHonorProfile>;
+    if (!parsed || typeof parsed !== 'object') return null;
+
+    const rawHonor =
+      parsed.honor && typeof parsed.honor === 'object'
+        ? parsed.honor
+        : Array.isArray(parsed.unlockedFishIds) ||
+            (parsed.fishCatchCounts && typeof parsed.fishCatchCounts === 'object')
+          ? parsed
+          : null;
+    if (!rawHonor) return null;
+
+    const fishCatchCounts: Record<string, number> = {};
+    const fishIds = new Set<string>();
+    const rawCounts = rawHonor.fishCatchCounts;
+    if (rawCounts && typeof rawCounts === 'object') {
+      for (const [id, count] of Object.entries(rawCounts)) {
+        const num = Math.max(0, Math.floor(Number(count) || 0));
+        if (num > 0 && getSpeciesById(id)) {
+          fishCatchCounts[id] = num;
+          fishIds.add(id);
+        }
+      }
+    }
+    if (Array.isArray(rawHonor.unlockedFishIds)) {
+      for (const id of rawHonor.unlockedFishIds) {
+        if (typeof id === 'string' && getSpeciesById(id)) {
+          fishIds.add(id);
+          if (!fishCatchCounts[id]) {
+            fishCatchCounts[id] = 1;
+          }
+        }
+      }
+    }
+
+    const recentSessions = Array.isArray(rawHonor.recentSessions)
+      ? rawHonor.recentSessions
+          .filter((item): item is SessionSummary => Boolean(item && typeof item.id === 'string'))
+          .slice(0, MAX_RECENT_SESSIONS)
+      : [];
+
+    const honor: ClassHonorProfile = {
+      totalQuietMinutes: Math.max(0, Number(rawHonor.totalQuietMinutes) || 0),
+      totalEnergy: Math.max(0, Math.floor(Number(rawHonor.totalEnergy) || 0)),
+      totalStars: Math.max(0, Math.floor(Number(rawHonor.totalStars) || 0)),
+      completedChallenges: Math.max(0, Math.floor(Number(rawHonor.completedChallenges) || 0)),
+      aquariumPoints: 0,
+      fishCatchCounts,
+      unlockedFishIds: [...fishIds],
+      tankFishIds: null,
+      recentSessions,
+    };
+
+    let settingsPatch: Partial<QuietSettings> | null = null;
+    if (parsed.settings && typeof parsed.settings === 'object') {
+      const s = parsed.settings;
+      const patch: Partial<QuietSettings> = {};
+      if (s.workMode === 'quiet' || s.workMode === 'focus') patch.workMode = s.workMode;
+      if (s.displayMode === 'dark' || s.displayMode === 'light') patch.displayMode = s.displayMode;
+      if (s.graphicsQuality !== undefined) {
+        patch.graphicsQuality = sanitizeGraphicsQuality(s.graphicsQuality);
+      }
+      if (typeof s.challengeDurationSeconds === 'number' && Number.isFinite(s.challengeDurationSeconds)) {
+        patch.challengeDurationSeconds = Math.max(0, Math.min(10800, Math.round(s.challengeDurationSeconds)));
+      }
+      if (typeof s.aquariumSpawnIntervalSec === 'number') {
+        patch.aquariumSpawnIntervalSec = clampSpawnIntervalSec(s.aquariumSpawnIntervalSec);
+      }
+      if (typeof s.aquariumNoiseFleeCount === 'number') {
+        patch.aquariumNoiseFleeCount = clampNoiseFleeCount(s.aquariumNoiseFleeCount);
+      }
+      if (s.aquariumSensitivity !== undefined) {
+        patch.aquariumSensitivity = sanitizeSensitivity(s.aquariumSensitivity);
+      }
+      if (s.soundAlertMode !== undefined) {
+        patch.soundAlertMode = sanitizeSoundAlertMode(s.soundAlertMode);
+      }
+      if (typeof s.alertVolume === 'number' && Number.isFinite(s.alertVolume)) {
+        patch.alertVolume = Math.max(0.1, Math.min(1, s.alertVolume));
+      }
+      if (typeof s.ambientSoundEnabled === 'boolean') {
+        patch.ambientSoundEnabled = s.ambientSoundEnabled;
+      }
+      if (typeof s.ambientVolume === 'number' && Number.isFinite(s.ambientVolume)) {
+        patch.ambientVolume = Math.max(0.1, Math.min(1, s.ambientVolume));
+      }
+      if (Object.keys(patch).length > 0) {
+        settingsPatch = patch;
+      }
+    }
+
+    return { honor, settingsPatch };
+  } catch {
+    return null;
+  }
+}
