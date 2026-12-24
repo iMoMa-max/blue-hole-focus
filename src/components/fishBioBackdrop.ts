@@ -64,45 +64,70 @@ export function drawBioShowcaseBackdrop(
   species: FishSpecies,
   t: number,
 ): void {
-  const bg = ctx.createRadialGradient(w * 0.5, h * 0.44, 14, w * 0.5, h * 0.5, w * 0.65);
-  bg.addColorStop(0, `${species.primaryColor}2d`);
-  bg.addColorStop(0.55, 'rgba(7, 25, 44, 0.72)');
-  bg.addColorStop(1, 'rgba(3, 11, 21, 0.94)');
+  const bg = ctx.createRadialGradient(w * 0.5, h * 0.36, 12, w * 0.5, h * 0.52, w * 0.72);
+  bg.addColorStop(0, `${species.primaryColor}33`);
+  bg.addColorStop(0.42, 'rgba(9, 44, 72, 0.78)');
+  bg.addColorStop(0.78, 'rgba(5, 21, 39, 0.92)');
+  bg.addColorStop(1, 'rgba(2, 9, 19, 0.98)');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
-  for (let r = 0; r < 3; r += 1) {
-    const beamX = w * (0.24 + r * 0.26) + Math.sin(t * 0.5 + r) * 8;
-    const beamGrad = ctx.createLinearGradient(beamX, 0, beamX + 26, h);
-    beamGrad.addColorStop(0, 'rgba(142, 213, 255, 0.11)');
-    beamGrad.addColorStop(0.7, 'rgba(56, 189, 248, 0.03)');
-    beamGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
-    ctx.fillStyle = beamGrad;
+  // Soft feathered volumetric shafts (Gaussian-like multi-stop horizontal falloff)
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  for (let r = 0; r < 4; r += 1) {
+    const beamX = w * (0.18 + r * 0.22) + Math.sin(t * 0.45 + r * 1.3) * 14;
+    const beamHalfW = w * (0.09 + (r % 2) * 0.04);
+    const shimmer = 0.65 + Math.sin(t * 0.9 + r * 1.8) * 0.35;
+    ctx.save();
+    ctx.translate(beamX, -10);
+    ctx.rotate(-0.14 + r * 0.08);
+    const grad = ctx.createLinearGradient(-beamHalfW, 0, beamHalfW, 0);
+    grad.addColorStop(0, 'rgba(142, 224, 255, 0)');
+    grad.addColorStop(0.32, `rgba(142, 224, 255, ${(0.045 * shimmer).toFixed(3)})`);
+    grad.addColorStop(0.5, `rgba(196, 244, 255, ${(0.095 * shimmer).toFixed(3)})`);
+    grad.addColorStop(0.68, `rgba(142, 224, 255, ${(0.045 * shimmer).toFixed(3)})`);
+    grad.addColorStop(1, 'rgba(142, 224, 255, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(-beamHalfW, 0, beamHalfW * 2, h * 1.1);
+    ctx.restore();
+  }
+
+  // Subtle vertical water attenuation mask so shafts fade softly toward bottom
+  ctx.globalCompositeOperation = 'source-over';
+  const fadeBottom = ctx.createLinearGradient(0, h * 0.65, 0, h);
+  fadeBottom.addColorStop(0, 'rgba(2, 10, 22, 0)');
+  fadeBottom.addColorStop(1, 'rgba(2, 10, 22, 0.56)');
+  ctx.fillStyle = fadeBottom;
+  ctx.fillRect(0, h * 0.65, w, h * 0.35);
+
+  // Suspended marine snow motes
+  for (let p = 0; p < 18; p += 1) {
+    const px = ((p * 47.3 + t * (4 + (p % 3) * 2)) % (w - 14)) + 7;
+    const py = ((p * 31.7 + Math.sin(t * 0.8 + p) * 9) % (h - 16)) + 8;
+    const pr = 0.7 + (p % 3) * 0.55;
+    ctx.fillStyle =
+      p % 3 === 0 ? 'rgba(186, 240, 255, 0.34)' : 'rgba(125, 211, 252, 0.22)';
     ctx.beginPath();
-    ctx.moveTo(beamX - 24, 0);
-    ctx.lineTo(beamX + 22, 0);
-    ctx.lineTo(beamX + 68, h);
-    ctx.lineTo(beamX - 18, h);
-    ctx.closePath();
+    ctx.arc(px, py, pr, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  for (let p = 0; p < 12; p += 1) {
-    const px = ((p * 47 + t * (5 + (p % 3) * 2)) % (w - 18)) + 9;
-    const py = ((p * 31 + Math.sin(t * 0.9 + p) * 10) % (h - 20)) + 10;
-    ctx.fillStyle = p % 2 === 0 ? 'rgba(165, 243, 252, 0.28)' : 'rgba(52, 211, 153, 0.22)';
+  // Physically shaded rising micro-bubbles with specular highlight
+  for (let b = 0; b < 11; b += 1) {
+    const r = 1.4 + (b % 3) * 1.1;
+    const bx = ((b * 53.1 + Math.sin(t * 1.1 + b) * 6) % (w - 20)) + 10;
+    const by = h - ((b * 33.4 + t * (14 + (b % 3) * 5)) % (h + 16));
+    ctx.strokeStyle = 'rgba(196, 238, 255, 0.34)';
+    ctx.lineWidth = 0.9;
     ctx.beginPath();
-    ctx.arc(px, py, 1 + (p % 2) * 0.8, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  ctx.strokeStyle = 'rgba(186, 230, 253, 0.28)';
-  ctx.lineWidth = 1;
-  for (let b = 0; b < 9; b += 1) {
-    const bx = ((b * 53 + Math.sin(t * 1.1 + b) * 6) % (w - 20)) + 10;
-    const by = h - ((b * 33 + t * (14 + (b % 3) * 5)) % (h + 16));
-    ctx.beginPath();
-    ctx.arc(bx, by, 1.4 + (b % 3) * 1.0, 0, Math.PI * 2);
+    ctx.ellipse(bx, by, r * 1.08, r * 0.92, 0, 0, Math.PI * 2);
     ctx.stroke();
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+    ctx.beginPath();
+    ctx.arc(bx - r * 0.32, by - r * 0.28, Math.max(0.55, r * 0.26), 0, Math.PI * 2);
+    ctx.fill();
   }
+  ctx.restore();
 }

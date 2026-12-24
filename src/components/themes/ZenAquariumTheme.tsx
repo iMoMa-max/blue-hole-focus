@@ -18,15 +18,16 @@ import {
 import {
   Bubble,
   drawArticulatedCreature,
-  drawCoralShelter,
-  drawGlowingAnemone,
-  drawUnderwaterCaustics,
   FishEntity,
   Shockwave,
   SiltPuff,
   SparkParticle,
   updateFishSpine,
 } from './aquariumRenderer';
+import {
+  BlueHoleEnvironmentRenderer,
+  LEVEL_BIOMES,
+} from './blueHoleEnvironment';
 import type { Aquarium3DStage as Aquarium3DStageType } from '../../core/fish3d/Aquarium3DStage';
 import {
   drawBakedFish3DSprite,
@@ -70,59 +71,6 @@ interface TankStats {
   mood: 'calm' | 'alert' | 'panic' | 'empty';
   lastEventText: string;
 }
-
-interface BiomePalette {
-  darkStops: [string, string, string, string];
-  lightStops: [string, string, string, string];
-  rayColorDark: string;
-  rayColorLight: string;
-  planktonTint: string;
-}
-
-const LEVEL_BIOMES: Record<number, BiomePalette> = {
-  1: {
-    darkStops: ['#0d526e', '#083350', '#041c32', '#020b16'],
-    lightStops: ['#cff6fe', '#38bdf8', '#0284c7', '#0c4a6e'],
-    rayColorDark: 'rgba(165, 243, 252, 0.19)',
-    rayColorLight: 'rgba(255, 255, 255, 0.28)',
-    planktonTint: '#bae6fd',
-  },
-  2: {
-    darkStops: ['#0b4a69', '#072e4c', '#03182e', '#010914'],
-    lightStops: ['#baeefb', '#22d3ee', '#0369a1', '#082f49'],
-    rayColorDark: 'rgba(103, 232, 249, 0.17)',
-    rayColorLight: 'rgba(255, 255, 255, 0.25)',
-    planktonTint: '#67e8f9',
-  },
-  3: {
-    darkStops: ['#0a3d66', '#062448', '#03132b', '#010713'],
-    lightStops: ['#a5e3fb', '#0ea5e9', '#075985', '#082f49'],
-    rayColorDark: 'rgba(125, 211, 252, 0.15)',
-    rayColorLight: 'rgba(224, 242, 254, 0.22)',
-    planktonTint: '#93c5fd',
-  },
-  4: {
-    darkStops: ['#0d2e5c', '#071b40', '#050e29', '#020512'],
-    lightStops: ['#93c5fd', '#0284c7', '#1e3a8a', '#0f172a'],
-    rayColorDark: 'rgba(167, 139, 250, 0.14)',
-    rayColorLight: 'rgba(221, 214, 254, 0.2)',
-    planktonTint: '#c4b5fd',
-  },
-  5: {
-    darkStops: ['#0b3c59', '#06253f', '#04142b', '#010712'],
-    lightStops: ['#a5f3fc', '#0891b2', '#155e75', '#082f49'],
-    rayColorDark: 'rgba(103, 232, 249, 0.18)',
-    rayColorLight: 'rgba(207, 250, 254, 0.24)',
-    planktonTint: '#5eead4',
-  },
-  6: {
-    darkStops: ['#0c2f59', '#081d45', '#06112d', '#020614'],
-    lightStops: ['#bae6fd', '#0369a1', '#1e3a8a', '#0c1631'],
-    rayColorDark: 'rgba(253, 224, 71, 0.13)',
-    rayColorLight: 'rgba(254, 249, 195, 0.22)',
-    planktonTint: '#fde68a',
-  },
-};
 
 export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
   workMode,
@@ -610,16 +558,23 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
     }
   };
 
-  // Seed hydrothermal & ambient bubbles
+  // Seed realistic hydrothermal & ambient bubbles (mostly delicate micro-bubbles + occasional medium bubbles)
   useEffect(() => {
     if (bubblesRef.current.length === 0) {
-      bubblesRef.current = Array.from({ length: 44 }, () => ({
-        x: 0.03 + Math.random() * 0.94,
-        y: Math.random(),
-        r: 1.8 + Math.random() * 5.0,
-        vy: 0.032 + Math.random() * 0.058,
-        wobble: Math.random() * Math.PI * 2,
-      }));
+      bubblesRef.current = Array.from({ length: 34 }, (_, idx) => {
+        const isLarge = idx % 6 === 0;
+        const r = isLarge ? 3.2 + Math.random() * 2.4 : 1.1 + Math.random() * 2.0;
+        return {
+          x:
+            idx % 3 === 0
+              ? (idx % 2 === 0 ? 0.115 : 0.885) + (Math.random() - 0.5) * 0.05
+              : 0.04 + Math.random() * 0.92,
+          y: Math.random(),
+          r,
+          vy: 0.028 + Math.random() * 0.046,
+          wobble: Math.random() * Math.PI * 2,
+        };
+      });
     }
   }, []);
 
@@ -687,129 +642,9 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
     let currentDpr2D = 1;
     let currentCssW = 1;
     let currentCssH = 1;
-    let seabedTopY = 0;
-    let seabedCssH = 1;
 
-    // Compact bottom-strip offscreen cache (abyssal ridge, sandbed, 4 fractal corals, Lv.5-6 pillars)
-    const seabedCache = document.createElement('canvas');
-    let staticCacheKey = '';
-
-    const drawCoralBranch = (
-      ctx: CanvasRenderingContext2D,
-      baseX: number,
-      baseY: number,
-      scale: number,
-      color: string,
-      tipGlow: string,
-    ) => {
-      const branch = (x: number, y: number, angle: number, length: number, depth: number) => {
-        if (depth <= 0) return;
-        const sway = Math.sin(depth + baseX * 0.02) * 0.022;
-        const ex = x + Math.cos(angle + sway) * length;
-        const ey = y + Math.sin(angle + sway) * length;
-        ctx.strokeStyle = color;
-        ctx.lineWidth = Math.max(2, depth * 2.6 * scale);
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(ex, ey);
-        ctx.stroke();
-        if (depth === 1) {
-          ctx.fillStyle = tipGlow;
-          ctx.beginPath();
-          ctx.arc(ex, ey, 3.8 * scale, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        branch(ex, ey, angle - 0.52, length * 0.68, depth - 1);
-        branch(ex, ey, angle + 0.48, length * 0.63, depth - 1);
-      };
-      branch(baseX, baseY, -Math.PI / 2, 34 * scale, 4);
-      branch(baseX + 9 * scale, baseY, -Math.PI / 2 - 0.36, 24 * scale, 3);
-    };
-
-    const ensureStaticCaches = (
-      w: number,
-      h: number,
-      dpr2D: number,
-      currentLevel: number,
-      lightMode: boolean,
-    ) => {
-      const nextKey = `${w}x${h}@${dpr2D.toFixed(2)}|${currentLevel >= 5 ? currentLevel : 1}|${lightMode ? 1 : 0}`;
-      if (staticCacheKey === nextKey) return;
-      staticCacheKey = nextKey;
-
-      seabedCssH = Math.max(1, Math.ceil(h * 0.42));
-      seabedTopY = h - seabedCssH;
-      const pxW = Math.max(1, Math.floor(w * dpr2D));
-      const pxH = Math.max(1, Math.floor(seabedCssH * dpr2D));
-
-      seabedCache.width = pxW;
-      seabedCache.height = pxH;
-      const sCtx = seabedCache.getContext('2d');
-      if (!sCtx) return;
-
-      sCtx.setTransform(dpr2D, 0, 0, dpr2D, 0, 0);
-      sCtx.clearRect(0, 0, w, seabedCssH);
-      sCtx.save();
-      sCtx.translate(0, -seabedTopY);
-
-      // 1) Far Abyssal Ridge Silhouette
-      sCtx.fillStyle = lightMode ? 'rgba(6, 54, 82, 0.25)' : 'rgba(2, 14, 27, 0.72)';
-      sCtx.beginPath();
-      sCtx.moveTo(0, h);
-      sCtx.lineTo(0, h * 0.8);
-      sCtx.quadraticCurveTo(w * 0.16, h * 0.68, w * 0.34, h * 0.82);
-      sCtx.quadraticCurveTo(w * 0.52, h * 0.71, w * 0.7, h * 0.83);
-      sCtx.quadraticCurveTo(w * 0.86, h * 0.69, w, h * 0.79);
-      sCtx.lineTo(w, h);
-      sCtx.closePath();
-      sCtx.fill();
-
-      // 2) Coral Sandbed
-      const sandGrad = sCtx.createLinearGradient(0, h * 0.8, 0, h);
-      sandGrad.addColorStop(0, lightMode ? '#d4b483' : '#1b3b52');
-      sandGrad.addColorStop(0.5, lightMode ? '#b08e5d' : '#10283b');
-      sandGrad.addColorStop(1, lightMode ? '#8a693e' : '#081624');
-      sCtx.fillStyle = sandGrad;
-      sCtx.beginPath();
-      sCtx.moveTo(0, h);
-      sCtx.lineTo(0, h * 0.87);
-      sCtx.quadraticCurveTo(w * 0.24, h * 0.81, w * 0.5, h * 0.875);
-      sCtx.quadraticCurveTo(w * 0.78, h * 0.92, w, h * 0.845);
-      sCtx.lineTo(w, h);
-      sCtx.closePath();
-      sCtx.fill();
-
-      // 3) Lv.5-6 Sea People Monolith Stone Bodies (runes pulse separately per frame)
-      if (currentLevel >= 5) {
-        const intensity = currentLevel >= 6 ? 1 : 0.55;
-        const pillars = [
-          { x: w * 0.29, ph: h * 0.26, pw: 22 },
-          { x: w * 0.69, ph: h * 0.3, pw: 26 },
-        ];
-        sCtx.fillStyle = lightMode
-          ? `rgba(12, 74, 110, ${(0.22 * intensity).toFixed(2)})`
-          : `rgba(8, 28, 52, ${(0.72 * intensity).toFixed(2)})`;
-        for (const p of pillars) {
-          const topY = h * 0.87 - p.ph;
-          sCtx.beginPath();
-          sCtx.moveTo(p.x - p.pw * 0.65, h * 0.89);
-          sCtx.lineTo(p.x - p.pw * 0.48, topY);
-          sCtx.lineTo(p.x + p.pw * 0.48, topY + 6);
-          sCtx.lineTo(p.x + p.pw * 0.65, h * 0.89);
-          sCtx.closePath();
-          sCtx.fill();
-        }
-      }
-
-      // 4) Pre-baked Static Fractal Coral Colonies (eliminates 160 fractal strokes/frame!)
-      drawCoralBranch(sCtx, w * 0.08, h * 0.9, 1.22, 'rgba(244, 114, 182, 0.76)', '#fbcfe8');
-      drawCoralBranch(sCtx, w * 0.15, h * 0.91, 0.92, 'rgba(192, 132, 252, 0.66)', '#e9d5ff');
-      drawCoralBranch(sCtx, w * 0.89, h * 0.9, 1.18, 'rgba(251, 113, 133, 0.74)', '#fecdd3');
-      drawCoralBranch(sCtx, w * 0.825, h * 0.92, 0.86, 'rgba(251, 146, 60, 0.65)', '#fed7aa');
-
-      sCtx.restore();
-    };
+    // Multi-layered procedural underwater Blue Hole environment renderer (locked 60fps via offscreen caches)
+    const envRenderer = new BlueHoleEnvironmentRenderer();
 
     const resize = () => {
       const budget = getRenderTierBudget(stateRef.current.renderTier);
@@ -846,134 +681,12 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
         glCanvas.style.height = `${h}px`;
       }
       stage3DRef.current?.resize(w, h);
-      staticCacheKey = '';
+      envRenderer.invalidateCaches();
     };
 
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(stageEl);
-
-    const drawKelpForest = (
-      ctx: CanvasRenderingContext2D,
-      baseX: number,
-      baseY: number,
-      height: number,
-      phase: number,
-      sway: number,
-      colorA: string,
-      colorB: string,
-    ) => {
-      const grad = ctx.createLinearGradient(baseX, baseY, baseX, baseY - height);
-      grad.addColorStop(0, colorB);
-      grad.addColorStop(1, colorA);
-      ctx.fillStyle = grad;
-
-      for (let i = 0; i < 4; i += 1) {
-        const offset = (i - 1.5) * 12;
-        const bladeH = height * (0.7 + (i % 3) * 0.16);
-        const segs = 6;
-        const ptsL: { x: number; y: number }[] = [];
-        const ptsR: { x: number; y: number }[] = [];
-        for (let s = 0; s <= segs; s += 1) {
-          const t = s / segs;
-          const x =
-            baseX +
-            offset +
-            Math.sin(phase + i * 0.85 - t * 2.1) * sway * t * t * (0.7 + i * 0.12);
-          const y = baseY - bladeH * t;
-          const halfW = (1 - t * 0.85) * (5.2 + (i % 2) * 1.4);
-          ptsL.push({ x: x - halfW, y });
-          ptsR.push({ x: x + halfW, y });
-        }
-        ctx.beginPath();
-        ctx.moveTo(ptsL[0].x, ptsL[0].y);
-        for (let s = 1; s <= segs; s += 1) ctx.lineTo(ptsL[s].x, ptsL[s].y);
-        for (let s = segs; s >= 0; s -= 1) ctx.lineTo(ptsR[s].x, ptsR[s].y);
-        ctx.closePath();
-        ctx.fill();
-      }
-    };
-
-    /** Subtle Cobra-style dive boat silhouette gently bobbing on the sunlit surface (Dave the Diver tribute). */
-    const drawSurfaceBoat = (
-      ctx: CanvasRenderingContext2D,
-      w: number,
-      timeSec: number,
-      lightMode: boolean,
-    ) => {
-      const bx = w * 0.16;
-      const bobY = 16 + Math.sin(timeSec * 1.4) * 2.4;
-      const tilt = Math.sin(timeSec * 1.15 + 0.6) * 0.032;
-
-      ctx.save();
-      ctx.translate(bx, bobY);
-      ctx.rotate(tilt);
-
-      ctx.fillStyle = lightMode ? 'rgba(15, 23, 42, 0.28)' : 'rgba(251, 191, 36, 0.26)';
-      ctx.beginPath();
-      ctx.moveTo(-46, 0);
-      ctx.quadraticCurveTo(-24, 11, 0, 12);
-      ctx.quadraticCurveTo(30, 11, 50, -1);
-      ctx.lineTo(44, -7);
-      ctx.lineTo(-42, -7);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.strokeStyle = lightMode ? 'rgba(217, 119, 6, 0.55)' : 'rgba(251, 191, 36, 0.45)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(-36, 1);
-      ctx.quadraticCurveTo(0, 6, 40, 1);
-      ctx.stroke();
-
-      ctx.strokeStyle = lightMode ? 'rgba(15, 23, 42, 0.16)' : 'rgba(186, 230, 253, 0.16)';
-      ctx.lineWidth = 1.1;
-      ctx.setLineDash([4, 5]);
-      ctx.beginPath();
-      ctx.moveTo(28, 8);
-      ctx.quadraticCurveTo(32 + Math.sin(timeSec * 0.9) * 4, 38, 25, 72);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.restore();
-    };
-
-    /** Pulsing bioluminescent ancient runes etched on Lv.5-6 monoliths. */
-    const drawAbyssalRunes = (
-      ctx: CanvasRenderingContext2D,
-      w: number,
-      h: number,
-      level: number,
-      timeSec: number,
-    ) => {
-      if (level < 5) return;
-      const intensity = level >= 6 ? 1 : 0.55;
-      const pillars = [
-        { x: w * 0.29, ph: h * 0.26 },
-        { x: w * 0.69, ph: h * 0.3 },
-      ];
-      ctx.save();
-      ctx.lineWidth = 1.6;
-      for (let i = 0; i < pillars.length; i += 1) {
-        const p = pillars[i];
-        const topY = h * 0.87 - p.ph;
-        const pulse = 0.55 + Math.sin(timeSec * 1.3 + i * 2.1) * 0.25;
-        ctx.strokeStyle =
-          level >= 6
-            ? `rgba(251, 191, 36, ${(0.42 * pulse * intensity).toFixed(2)})`
-            : `rgba(103, 232, 249, ${(0.4 * pulse * intensity).toFixed(2)})`;
-        for (let r = 0; r < 3; r += 1) {
-          const ry = topY + 24 + r * 26;
-          ctx.beginPath();
-          ctx.moveTo(p.x - 5, ry);
-          ctx.lineTo(p.x, ry - 5);
-          ctx.lineTo(p.x + 5, ry);
-          ctx.lineTo(p.x, ry + 5);
-          ctx.closePath();
-          ctx.stroke();
-        }
-      }
-      ctx.restore();
-    };
 
     const draw = (now: number) => {
       // Pause heavy 2D & WebGL rendering completely while tab is hidden or Marinca/Bio modal is open!
@@ -1026,7 +739,6 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
 
       const isFocusMode = currentWorkMode === 'focus';
       const currentLevel = lvlProg.current.level;
-      const biome = LEVEL_BIOMES[currentLevel] ?? LEVEL_BIOMES[1];
       const lightMode = cfg.displayMode === 'light';
       const growthScale = computeFishGrowthScale(snap.quietSeconds);
       const viewScale = Math.min(1.65, Math.max(0.95, w / 1120));
@@ -1173,110 +885,28 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
         }
       }
 
-      ensureStaticCaches(w, h, dpr, currentLevel, lightMode);
-
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
 
-      // 1) Smooth Volumetric Tyndall God Rays (over CSS ocean gradient — 0 full-screen blit!)
-      ctx.save();
-      if (isRealtimeTier) {
-        ctx.globalCompositeOperation = 'screen';
-      }
-      const rayCount = isRealtimeTier ? 5 : 4;
-      const rayStep = isRealtimeTier ? 0.2 : 0.25;
-      for (let i = 0; i < rayCount; i += 1) {
-        const beamX = w * (0.08 + i * rayStep) + Math.sin(timeSec * 0.35 + i * 1.1) * 42;
-        const beamW = 55 + (i % 3) * 28;
-        const beamGrad = ctx.createLinearGradient(beamX, 0, beamX + 140, h * 0.86);
-        beamGrad.addColorStop(0, lightMode ? biome.rayColorLight : biome.rayColorDark);
-        beamGrad.addColorStop(0.6, 'rgba(56, 189, 248, 0.04)');
-        beamGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
-        ctx.fillStyle = beamGrad;
-        ctx.beginPath();
-        ctx.moveTo(beamX - beamW * 0.45, 0);
-        ctx.lineTo(beamX + beamW * 0.55, 0);
-        ctx.lineTo(beamX + beamW * 2.2 + 90, h * 0.88);
-        ctx.lineTo(beamX - beamW * 0.3, h * 0.88);
-        ctx.closePath();
-        ctx.fill();
-      }
-      ctx.restore();
+      // 1–10) Realistic Blue Hole Background Environment (canyon walls, volumetric rays, Snell's surface,
+      // distant shoals, textured coral sandbed, Voronoi caustics, organic reef & kelp, fish shadows, marine snow & bubbles)
+      envRenderer.drawBackground(
+        ctx,
+        w,
+        h,
+        dpr,
+        timeSec,
+        dt,
+        currentLevel,
+        lightMode,
+        isRealtimeTier,
+        entitiesRef.current,
+        bubblesRef.current,
+        scare,
+      );
 
-      // 2) Steady Natural Water Surface + Cobra Dive Boat Silhouette
-      drawSurfaceBoat(ctx, w, timeSec, lightMode);
-      ctx.save();
-      const waveAmp = 3.2;
-      const waveFreq = 0.012;
-      for (let line = 0; line < 3; line += 1) {
-        ctx.strokeStyle = `rgba(186, 230, 253, ${(0.42 - line * 0.12).toFixed(2)})`;
-        ctx.lineWidth = 2.1 - line * 0.45;
-        ctx.beginPath();
-        for (let px = 0; px <= w; px += 14) {
-          const py =
-            14 +
-            line * 8 +
-            Math.sin(px * waveFreq + timeSec * 1.75 + line * 1.4) * waveAmp +
-            Math.cos(px * waveFreq * 1.9 - timeSec * 2.15) * (waveAmp * 0.35);
-          if (px === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
-        ctx.stroke();
-      }
-      ctx.restore();
-
-      // 3 & 4) Compact Bottom Seabed + Corals + Monoliths Strip, Pulsing Runes & Caustics
-      ctx.drawImage(seabedCache, 0, seabedTopY, w, seabedCssH);
-      drawAbyssalRunes(ctx, w, h, currentLevel, timeSec);
-      drawUnderwaterCaustics(ctx, w, h, timeSec, lightMode);
-
-      // 5) Kelp Forest & Bioluminescent Anemones
-      const swayStrength = 7.5;
-      [
-        [0.04, 0.22, 0.2],
-        [0.105, 0.27, 2.0],
-        [0.165, 0.17, 4.1],
-        [0.845, 0.18, 1.5],
-        [0.9, 0.26, 3.2],
-        [0.955, 0.2, 5.1],
-      ].forEach(([xr, hr, ph], idx) => {
-        drawKelpForest(
-          ctx,
-          w * xr,
-          h * 0.91,
-          h * hr,
-          timeSec * 1.05 + ph,
-          swayStrength * (0.7 + (idx % 3) * 0.15),
-          idx % 2 === 0 ? 'rgba(52, 211, 153, 0.74)' : 'rgba(45, 212, 191, 0.68)',
-          'rgba(6, 78, 59, 0.85)',
-        );
-      });
-
-      drawGlowingAnemone(ctx, w * 0.23, h * 0.875, 0.78, timeSec, 'rgba(56, 189, 248, 0.65)', '#bae6fd');
-      drawGlowingAnemone(ctx, w * 0.76, h * 0.885, 0.82, timeSec, 'rgba(192, 132, 252, 0.68)', '#f5d0fe');
-
-      // 6) Bioluminescent Plankton
-      const planktonCount = isRealtimeTier ? 42 + currentLevel * 6 : 28 + currentLevel * 4;
-      ctx.save();
-      if (isRealtimeTier) {
-        ctx.globalCompositeOperation = 'screen';
-      }
-      for (let i = 0; i < planktonCount; i += 1) {
-        const px =
-          ((i * 97.13 + timeSec * 7.5 * (0.7 + (i % 4) * 0.22)) % (w + 40)) - 20;
-        const py =
-          ((i * 53.7 + Math.sin(timeSec * 0.65 + i) * 10) % (h * 0.84)) + h * 0.04;
-        const pr = 0.75 + (i % 3) * 0.6;
-        ctx.fillStyle = i % 5 === 0 ? '#67e8f9' : i % 7 === 0 ? '#c084fc' : biome.planktonTint;
-        ctx.globalAlpha = 0.22 + (i % 5) * 0.11;
-        ctx.beginPath();
-        ctx.arc(px, py, pr, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-
-      // 8) Seabed Silt Clouds
+      // Seabed Silt Clouds stirred up by acoustic shockwaves
       siltsRef.current = siltsRef.current.filter((s) => s.alpha > 0.015);
       for (const s of siltsRef.current) {
         s.x += s.vx * dt;
@@ -1286,41 +916,17 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
         s.r += 14 * dt;
         s.alpha *= 0.975;
         const sg = ctx.createRadialGradient(s.x, s.y, 1, s.x, s.y, s.r);
-        sg.addColorStop(0, `rgba(148, 197, 224, ${s.alpha})`);
-        sg.addColorStop(1, 'rgba(148, 197, 224, 0)');
+        sg.addColorStop(
+          0,
+          lightMode
+            ? `rgba(218, 200, 166, ${s.alpha.toFixed(3)})`
+            : `rgba(116, 174, 204, ${s.alpha.toFixed(3)})`,
+        );
+        sg.addColorStop(1, lightMode ? 'rgba(218, 200, 166, 0)' : 'rgba(116, 174, 204, 0)');
         ctx.fillStyle = sg;
         ctx.beginPath();
         ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
         ctx.fill();
-      }
-
-      // 9) Underwater Rising & Panic Bubbles
-      bubblesRef.current = bubblesRef.current.filter((b) => {
-        if (b.isPanic) {
-          b.life = (b.life ?? 1) - dt;
-          return b.life > 0 && b.y > 0.03;
-        }
-        return true;
-      });
-      for (const b of bubblesRef.current) {
-        b.y -= b.vy * dt;
-        b.wobble += dt * 2.0;
-        if (!b.isPanic && b.y < 0.04) {
-          b.y = 0.91;
-          b.x =
-            Math.random() < 0.45
-              ? (Math.random() < 0.5 ? 0.1 : 0.89) + (Math.random() - 0.5) * 0.06
-              : 0.03 + Math.random() * 0.94;
-        }
-        const bx = b.x * w + Math.sin(b.wobble) * (b.isPanic ? 4 : 7);
-        const by = b.y * h;
-        ctx.strokeStyle = b.isPanic ? 'rgba(254, 205, 211, 0.68)' : 'rgba(186, 230, 253, 0.48)';
-        ctx.fillStyle = 'rgba(224, 242, 254, 0.12)';
-        ctx.lineWidth = 1.1;
-        ctx.beginPath();
-        ctx.arc(bx, by, b.r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
       }
 
       // 11) BOIDS FLOCKING + FLEE-OUT DEPARTURE + ARTICULATED SPINE SIMULATION
@@ -1559,9 +1165,8 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
         fgCtx.clearRect(0, 0, w, h);
       }
 
-      // Foreground Reef Caves (baked 3D & live 3D fish swim naturally behind foreground reef caves)
-      drawCoralShelter(overlayCtx, w * 0.072, h * 0.9, 126, 1, lightMode, timeSec);
-      drawCoralShelter(overlayCtx, w * 0.928, h * 0.9, 132, -1, lightMode, timeSec);
+      // Foreground Reef Overhangs, Caustic Rim Light, Anemones & Depth Bokeh (fish swim naturally behind!)
+      envRenderer.drawForeground(overlayCtx, w, h, timeSec, dt, currentLevel, lightMode);
 
       // Smooth Acoustic Ripple Rings
       shockwavesRef.current = shockwavesRef.current.filter((sw) => sw.alpha > 0.015);
