@@ -248,6 +248,55 @@ export function sampleSeabedSurfaceY(nx: number, h: number): number {
   return base + bowl + undulation;
 }
 
+/**
+ * Computes the open-water horizontal bounds inside the Blue Hole limestone canyon walls at
+ * normalized vertical depth `ny` (0 = surface, 1 = seabed) so swimming fish steer naturally
+ * inside the sinkhole instead of clipping into rock walls.
+ */
+export function sampleCanyonSafeBounds(ny: number, w: number): { minX: number; maxX: number } {
+  const t = clamp(ny, 0, 1);
+  const wallProfile =
+    t < 0.16
+      ? 0.28 + t * 2.1
+      : t < 0.68
+        ? 0.62 + (t - 0.16) * 0.32
+        : 0.78 + Math.pow((t - 0.68) / 0.32, 1.45) * 0.75;
+  const pad = w * (0.092 * wallProfile + 0.025);
+  return {
+    minX: pad,
+    maxX: Math.max(pad + 40, w - pad),
+  };
+}
+
+/**
+ * Estimates the local Tyndall sunbeam intensity (0..1) at normalized position `(nx, ny)` so
+ * fish swimming through upper sunlit shafts catch subtle water-refracted caustic highlights.
+ */
+export function computeWaterSunbeamFactor(
+  nx: number,
+  ny: number,
+  timeSec: number,
+  level: number,
+): number {
+  const biome = LEVEL_BIOMES[level] ?? LEVEL_BIOMES[1];
+  if (biome.sunlightIntensity <= 0.15) return 0;
+  const depthFade = Math.pow(clamp(1 - ny * 1.18, 0, 1), 1.35);
+  if (depthFade <= 0.02) return 0;
+
+  let peak = 0;
+  const rayCount = 7;
+  for (let i = 0; i < rayCount; i += 1) {
+    const frac = i / (rayCount - 1);
+    const originNx = 0.1 + frac * 0.78 + Math.sin(timeSec * 0.3 + i * 1.45) * 0.025;
+    const sunAngle = -0.22 + frac * 0.34;
+    const beamCenterNx = originNx - Math.sin(sunAngle) * ny * 0.72;
+    const dist = (nx - beamCenterNx) / (0.048 + ny * 0.045);
+    const hit = Math.exp(-dist * dist * 2.4);
+    if (hit > peak) peak = hit;
+  }
+  return clamp(peak * depthFade * biome.sunlightIntensity, 0, 1);
+}
+
 interface DistantShoal {
   cx: number;
   cy: number;
@@ -621,6 +670,29 @@ function buildBokehSprite(size = 28): HTMLCanvasElement {
   g.addColorStop(1, 'rgba(125, 211, 252, 0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, size, size);
+  return canvas;
+}
+
+/** Pre-bakes a soft radial contact-shadow sprite reused for seabed fish shadows & anemones (0 GC/frame). */
+function buildSoftShadowSprite(w = 64, h = 24): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return canvas;
+  ctx.save();
+  ctx.translate(w * 0.5, h * 0.5);
+  ctx.scale(1, h / w);
+  const r = w * 0.5;
+  const g = ctx.createRadialGradient(0, 0, r * 0.08, 0, 0, r);
+  g.addColorStop(0, 'rgba(1, 10, 20, 1)');
+  g.addColorStop(0.55, 'rgba(1, 10, 20, 0.48)');
+  g.addColorStop(1, 'rgba(1, 10, 20, 0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
   return canvas;
 }
 
@@ -1272,27 +1344,43 @@ export function drawRealisticAnemone(
   tentacleColor: string,
   tipColor: string,
   bioGlow = false,
+  shadowSprite?: HTMLCanvasElement,
 ): void {
   ctx.save();
 
-  // Recessed shadow grounding the anemone into the reef stone
-  const shadow = ctx.createRadialGradient(cx, cy + 3 * scale, 2, cx, cy + 3 * scale, 22 * scale);
-  shadow.addColorStop(0, 'rgba(2, 10, 20, 0.54)');
-  shadow.addColorStop(1, 'rgba(2, 10, 20, 0)');
-  ctx.fillStyle = shadow;
-  ctx.beginPath();
-  ctx.ellipse(cx, cy + 3 * scale, 22 * scale, 8 * scale, 0, 0, Math.PI * 2);
-  ctx.fill();
+  // Recessed shadow grounding the anemone into the reef stone (uses pre-baked sprite when supplied = 0 GC!)
+  if (shadowSprite) {
+    ctx.globalAlpha = 0.56;
+    ctx.drawImage(
+      shadowSprite,
+      cx - 22 * scale,
+      cy + 3 * scale - 8 * scale,
+      44 * scale,
+      16 * scale,
+    );
+    ctx.globalAlpha = 1;
+  } else {
+    const shadow = ctx.createRadialGradient(cx, cy + 3 * scale, 2, cx, cy + 3 * scale, 22 * scale);
+    shadow.addColorStop(0, 'rgba(2, 10, 20, 0.54)');
+    shadow.addColorStop(1, 'rgba(2, 10, 20, 0)');
+    ctx.fillStyle = shadow;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + 3 * scale, 22 * scale, 8 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // Fleshy pedal base
-  const discGrad = ctx.createRadialGradient(cx, cy - 1 * scale, 1.5, cx, cy + 2 * scale, 15 * scale);
-  discGrad.addColorStop(0, baseColor);
-  discGrad.addColorStop(1, 'rgba(4, 14, 24, 0.88)');
-  ctx.fillStyle = discGrad;
+  ctx.fillStyle = baseColor;
   ctx.beginPath();
-  ctx.ellipse(cx, cy + 1.5 * scale, 14.5 * scale, 6.2 * scale, 0, Math.PI, 0);
+  ctx.ellipse(cx, cy + 1.5 * scale, 14.2 * scale, 6.0 * scale, 0, Math.PI, 0);
   ctx.closePath();
   ctx.fill();
+
+  // Single shared vertical gradient across all 26 tentacles (replaces 26 createLinearGradient calls/frame!)
+  const sharedGrad = ctx.createLinearGradient(cx, cy + 2 * scale, cx, cy - 30 * scale);
+  sharedGrad.addColorStop(0, baseColor);
+  sharedGrad.addColorStop(0.55, tentacleColor);
+  sharedGrad.addColorStop(1, tipColor);
 
   // Irregular organic tentacle clusters (2 overlapping depth rows with natural S-curves)
   const layers = [
@@ -1301,8 +1389,12 @@ export function drawRealisticAnemone(
   ];
 
   for (const row of layers) {
+    ctx.globalAlpha = row.alpha;
+    ctx.fillStyle = sharedGrad;
+    ctx.beginPath();
+    const glowTips: Array<{ x: number; y: number }> | null = bioGlow ? [] : null;
+
     for (let i = 0; i < row.count; i += 1) {
-      // Deterministic organic jitter so tentacles cluster naturally instead of evenly spaced spokes
       const jitter = Math.sin(i * 4.7 + cx * 0.13 + row.phaseOff) * 0.06;
       const frac = clamp(i / (row.count - 1) - 0.5 + jitter, -0.55, 0.55);
       const lenNoise = 0.78 + ((Math.sin(i * 3.1 + row.phaseOff) + 1) * 0.5) * 0.44;
@@ -1325,15 +1417,6 @@ export function drawRealisticAnemone(
       const nx = -dy / d;
       const ny = dx / d;
 
-      // Soft gradient along each tentacle from fleshy base to translucent luminous tip
-      const tGrad = ctx.createLinearGradient(bx, by, tipX, tipY);
-      tGrad.addColorStop(0, baseColor);
-      tGrad.addColorStop(0.55, tentacleColor);
-      tGrad.addColorStop(1, tipColor);
-
-      ctx.globalAlpha = row.alpha;
-      ctx.fillStyle = tGrad;
-      ctx.beginPath();
       ctx.moveTo(bx - nx * wBase, by - ny * wBase);
       ctx.quadraticCurveTo(
         ctrlX - nx * wBase * 0.52,
@@ -1348,19 +1431,38 @@ export function drawRealisticAnemone(
         by + ny * wBase,
       );
       ctx.closePath();
-      ctx.fill();
 
-      if (bioGlow) {
-        ctx.globalAlpha = row.alpha * 0.22;
-        ctx.fillStyle = tipColor;
-        ctx.beginPath();
-        ctx.arc(tipX, tipY, 3.8 * scale, 0, Math.PI * 2);
-        ctx.fill();
+      if (glowTips) glowTips.push({ x: tipX, y: tipY });
+    }
+    ctx.fill();
+
+    if (glowTips && glowTips.length > 0) {
+      ctx.globalAlpha = row.alpha * 0.22;
+      ctx.fillStyle = tipColor;
+      ctx.beginPath();
+      const glowR = 3.8 * scale;
+      for (let g = 0; g < glowTips.length; g += 1) {
+        const pt = glowTips[g];
+        ctx.moveTo(pt.x + glowR, pt.y);
+        ctx.arc(pt.x, pt.y, glowR, 0, Math.PI * 2);
       }
+      ctx.fill();
     }
   }
 
   ctx.restore();
+}
+
+function copyCanvas(src: HTMLCanvasElement, dst: HTMLCanvasElement): void {
+  if (src.width <= 0 || src.height <= 0) return;
+  if (dst.width !== src.width || dst.height !== src.height) {
+    dst.width = src.width;
+    dst.height = src.height;
+  }
+  const dCtx = dst.getContext('2d');
+  if (!dCtx) return;
+  dCtx.clearRect(0, 0, dst.width, dst.height);
+  dCtx.drawImage(src, 0, 0);
 }
 
 /**
@@ -1368,7 +1470,8 @@ export function drawRealisticAnemone(
  *
  * Pre-bakes hillshaded procedural limestone & rippled coral-sand textures, multi-plane eroded
  * Blue Hole canyon walls, organic reef colonies, tileable Voronoi caustics, feathered volumetric
- * god rays, physically-shaded bubble & sea-fan sprites, plus lightweight per-frame animation.
+ * god rays, physically-shaded bubble & sea-fan sprites, smooth depth-level crossfades, plus
+ * lightweight zero-GC per-frame animation.
  */
 export class BlueHoleEnvironmentRenderer {
   private readonly rockTile: HTMLCanvasElement;
@@ -1376,6 +1479,7 @@ export class BlueHoleEnvironmentRenderer {
   private readonly causticTile: HTMLCanvasElement;
   private readonly godRaySprite: HTMLCanvasElement;
   private readonly bokehSprite: HTMLCanvasElement;
+  private readonly shadowSprite: HTMLCanvasElement;
   private readonly bubbleSprites: HTMLCanvasElement[];
   private readonly panicBubbleSprite: HTMLCanvasElement;
   private readonly seaFanSprites: HTMLCanvasElement[];
@@ -1383,9 +1487,18 @@ export class BlueHoleEnvironmentRenderer {
   private readonly backdropCache: HTMLCanvasElement;
   private readonly seabedCache: HTMLCanvasElement;
   private readonly foregroundCache: HTMLCanvasElement;
+  private readonly prevBackdropCache: HTMLCanvasElement;
+  private readonly prevSeabedCache: HTMLCanvasElement;
+  private readonly prevForegroundCache: HTMLCanvasElement;
   private readonly causticScratch: HTMLCanvasElement;
 
   private cacheKey = '';
+  private lastGeometryKey = '';
+  private lastBakedLevel = -1;
+  private levelTransition = 1;
+  private pendingDiveBubbles = false;
+  private lastCausticUpdateSec = -999;
+  private lastCausticKey = '';
   private seabedTopY = 0;
   private seabedCssH = 1;
   private fgTopY = 0;
@@ -1405,6 +1518,7 @@ export class BlueHoleEnvironmentRenderer {
     this.causticTile = buildVoronoiCausticTile(192);
     this.godRaySprite = buildFeatheredGodRaySprite(128, 256);
     this.bokehSprite = buildBokehSprite(28);
+    this.shadowSprite = buildSoftShadowSprite(64, 24);
     this.bubbleSprites = [
       buildBubbleSprite(16, false),
       buildBubbleSprite(28, false),
@@ -1421,6 +1535,9 @@ export class BlueHoleEnvironmentRenderer {
     this.backdropCache = document.createElement('canvas');
     this.seabedCache = document.createElement('canvas');
     this.foregroundCache = document.createElement('canvas');
+    this.prevBackdropCache = document.createElement('canvas');
+    this.prevSeabedCache = document.createElement('canvas');
+    this.prevForegroundCache = document.createElement('canvas');
     this.causticScratch = document.createElement('canvas');
 
     const rng = createRng(90210);
@@ -1487,6 +1604,8 @@ export class BlueHoleEnvironmentRenderer {
 
   public invalidateCaches(): void {
     this.cacheKey = '';
+    this.lastCausticKey = '';
+    this.levelTransition = 1;
   }
 
   private ensureCaches(
@@ -1496,9 +1615,25 @@ export class BlueHoleEnvironmentRenderer {
     level: number,
     lightMode: boolean,
   ): void {
-    const nextKey = `${Math.round(w)}x${Math.round(h)}@${dpr.toFixed(2)}|L${level}|M${lightMode ? 1 : 0}`;
+    const geomKey = `${Math.round(w)}x${Math.round(h)}@${dpr.toFixed(2)}|M${lightMode ? 1 : 0}`;
+    const nextKey = `${geomKey}|L${level}`;
     if (this.cacheKey === nextKey) return;
+
+    // If only the depth level changed (same viewport & displayMode), snapshot previous caches for a smooth dive crossfade!
+    if (this.cacheKey !== '' && this.lastGeometryKey === geomKey && this.lastBakedLevel !== level) {
+      copyCanvas(this.backdropCache, this.prevBackdropCache);
+      copyCanvas(this.seabedCache, this.prevSeabedCache);
+      copyCanvas(this.foregroundCache, this.prevForegroundCache);
+      this.levelTransition = 0;
+      this.pendingDiveBubbles = true;
+    } else {
+      this.levelTransition = 1;
+    }
+
     this.cacheKey = nextKey;
+    this.lastGeometryKey = geomKey;
+    this.lastBakedLevel = level;
+    this.lastCausticKey = '';
 
     const biome = LEVEL_BIOMES[level] ?? LEVEL_BIOMES[1];
     this.bakeBackdropCache(w, h, dpr, level, lightMode, biome);
@@ -1523,6 +1658,16 @@ export class BlueHoleEnvironmentRenderer {
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
+
+    // 0) Base 4-stop Ocean Water Column Gradient (baked here so Lv.1->Lv.6 dive crossfade blends water smoothly!)
+    const stops = lightMode ? biome.lightStops : biome.darkStops;
+    const waterGrad = ctx.createLinearGradient(0, 0, 0, h);
+    waterGrad.addColorStop(0, stops[0]);
+    waterGrad.addColorStop(0.3, stops[1]);
+    waterGrad.addColorStop(0.72, stops[2]);
+    waterGrad.addColorStop(1, stops[3]);
+    ctx.fillStyle = waterGrad;
+    ctx.fillRect(0, 0, w, h);
 
     const hazeRgb = lightMode ? biome.hazeLight : biome.hazeDark;
     const rayRgb = lightMode ? biome.rayRgbLight : biome.rayRgbDark;
@@ -2197,8 +2342,39 @@ export class BlueHoleEnvironmentRenderer {
     const biome = LEVEL_BIOMES[level] ?? LEVEL_BIOMES[1];
     this.ensureCaches(w, h, dpr, level, lightMode);
 
-    // 1) Pre-baked Blue Hole canyon architecture, ridges, glacial ice & sunken stone pillars
-    ctx.drawImage(this.backdropCache, 0, 0, w, h);
+    if (this.pendingDiveBubbles) {
+      this.pendingDiveBubbles = false;
+      for (let i = 0; i < 16 && bubbles.length < 96; i += 1) {
+        bubbles.push({
+          x: 0.08 + Math.random() * 0.84,
+          y: 0.72 + Math.random() * 0.24,
+          r: 1.4 + Math.random() * 3.4,
+          vy: 0.085 + Math.random() * 0.065,
+          wobble: Math.random() * Math.PI * 2,
+          isPanic: false,
+          life: 11,
+        });
+      }
+    }
+
+    if (this.levelTransition < 1) {
+      this.levelTransition = Math.min(1, this.levelTransition + dt / 1.85);
+    }
+    const transEase =
+      this.levelTransition < 1
+        ? this.levelTransition * this.levelTransition * (3 - 2 * this.levelTransition)
+        : 1;
+
+    // 1) Pre-baked Blue Hole water column, canyon walls, ridges, glacial ice & sunken stone pillars
+    if (transEase < 0.999 && this.prevBackdropCache.width > 0) {
+      ctx.drawImage(this.prevBackdropCache, 0, 0, w, h);
+      ctx.save();
+      ctx.globalAlpha = transEase;
+      ctx.drawImage(this.backdropCache, 0, 0, w, h);
+      ctx.restore();
+    } else {
+      ctx.drawImage(this.backdropCache, 0, 0, w, h);
+    }
 
     // 2) Angled Feathered Volumetric Tyndall God Rays
     this.drawVolumetricGodRays(ctx, w, h, timeSec, lightMode, biome, isRealtimeTier);
@@ -2227,10 +2403,19 @@ export class BlueHoleEnvironmentRenderer {
     }
 
     // 6) Pre-baked Sculpted Coral Sandbed, Hillshaded Boulders & Organic Reef Corals
-    ctx.drawImage(this.seabedCache, 0, this.seabedTopY, w, this.seabedCssH);
+    if (transEase < 0.999 && this.prevSeabedCache.width > 0) {
+      ctx.save();
+      ctx.globalAlpha = 1 - transEase;
+      ctx.drawImage(this.prevSeabedCache, 0, this.seabedTopY, w, this.seabedCssH);
+      ctx.globalAlpha = transEase;
+      ctx.drawImage(this.seabedCache, 0, this.seabedTopY, w, this.seabedCssH);
+      ctx.restore();
+    } else {
+      ctx.drawImage(this.seabedCache, 0, this.seabedTopY, w, this.seabedCssH);
+    }
 
-    // 7) Animated True Voronoi Underwater Caustics Projected onto Sand & Midground Boulders
-    this.drawProjectedVoronoiCaustics(ctx, w, h, timeSec, lightMode, biome);
+    // 7) Animated True Voronoi Underwater Caustics Projected onto Sand (30fps offscreen composite)
+    this.drawProjectedVoronoiCaustics(ctx, w, h, timeSec, level, lightMode, biome);
 
     // 8) Lv.5-6 Ancient Carved Runes & Lv.4-6 Hydrothermal Mist Plumes
     if (level >= 5) {
@@ -2283,6 +2468,7 @@ export class BlueHoleEnvironmentRenderer {
       isDeep ? 'rgba(56, 189, 248, 0.65)' : 'rgba(64, 174, 202, 0.72)',
       isDeep ? '#bae6fd' : '#d8f3fc',
       isDeep,
+      this.shadowSprite,
     );
     drawRealisticAnemone(
       ctx,
@@ -2294,9 +2480,10 @@ export class BlueHoleEnvironmentRenderer {
       isDeep ? 'rgba(168, 118, 232, 0.68)' : 'rgba(186, 112, 168, 0.72)',
       isDeep ? '#f5d0fe' : '#f4d2e4',
       isDeep,
+      this.shadowSprite,
     );
 
-    // 10) Soft Cast Shadows on the Seabed Beneath Low-Swimming Fish
+    // 10) Soft Cast Shadows on the Seabed Beneath Low-Swimming Fish (zero-GC sprite)
     this.drawFishSeabedShadows(ctx, w, h, fishes, lightMode);
 
     // 11) Volumetric Marine Snow
@@ -2317,9 +2504,22 @@ export class BlueHoleEnvironmentRenderer {
   ): void {
     const biome = LEVEL_BIOMES[level] ?? LEVEL_BIOMES[1];
     const scale = clamp(w / 1280, 0.78, 1.25);
+    const transEase =
+      this.levelTransition < 1
+        ? this.levelTransition * this.levelTransition * (3 - 2 * this.levelTransition)
+        : 1;
 
     // 1) Pre-baked hillshaded foreground reef cave overhangs
-    ctx.drawImage(this.foregroundCache, 0, this.fgTopY, w, this.fgCssH);
+    if (transEase < 0.999 && this.prevForegroundCache.width > 0) {
+      ctx.save();
+      ctx.globalAlpha = 1 - transEase;
+      ctx.drawImage(this.prevForegroundCache, 0, this.fgTopY, w, this.fgCssH);
+      ctx.globalAlpha = transEase;
+      ctx.drawImage(this.foregroundCache, 0, this.fgTopY, w, this.fgCssH);
+      ctx.restore();
+    } else {
+      ctx.drawImage(this.foregroundCache, 0, this.fgTopY, w, this.fgCssH);
+    }
 
     // 2) Subtle animated Voronoi caustic shimmer kissing the sunlit upper shoulder of foreground caves
     if (biome.sunlightIntensity > 0.3 && this.causticScratch.width > 0) {
@@ -2370,6 +2570,7 @@ export class BlueHoleEnvironmentRenderer {
       'rgba(206, 102, 144, 0.78)',
       '#f7c8de',
       isDeep,
+      this.shadowSprite,
     );
     drawRealisticAnemone(
       ctx,
@@ -2381,6 +2582,7 @@ export class BlueHoleEnvironmentRenderer {
       'rgba(66, 174, 218, 0.76)',
       '#bae6fd',
       isDeep,
+      this.shadowSprite,
     );
 
     // 4) Soft Out-of-Focus Foreground Depth-of-Field Bokeh Motes
@@ -2542,6 +2744,7 @@ export class BlueHoleEnvironmentRenderer {
     w: number,
     h: number,
     timeSec: number,
+    level: number,
     lightMode: boolean,
     biome: BiomeEnvironmentPalette,
   ): void {
@@ -2553,53 +2756,65 @@ export class BlueHoleEnvironmentRenderer {
     const cw = Math.max(1, Math.floor(w * 0.5));
     const ch = Math.max(1, Math.floor(stripH * 0.5));
 
-    if (this.causticScratch.width !== cw || this.causticScratch.height !== ch) {
+    const causticKey = `${cw}x${ch}|L${level}|M${lightMode ? 1 : 0}`;
+    const needsResize = this.causticScratch.width !== cw || this.causticScratch.height !== ch;
+    if (needsResize) {
       this.causticScratch.width = cw;
       this.causticScratch.height = ch;
     }
 
-    const sCtx = this.causticScratch.getContext('2d');
-    if (!sCtx) return;
+    // Re-composite offscreen caustic web at 30fps (visually identical for gentle underwater drift, half the GPU fill cost)
+    const shouldRecomposite =
+      needsResize ||
+      this.lastCausticKey !== causticKey ||
+      Math.abs(timeSec - this.lastCausticUpdateSec) >= 1 / 30;
 
-    sCtx.clearRect(0, 0, cw, ch);
+    if (shouldRecomposite) {
+      this.lastCausticKey = causticKey;
+      this.lastCausticUpdateSec = timeSec;
+      const sCtx = this.causticScratch.getContext('2d');
+      if (sCtx) {
+        sCtx.clearRect(0, 0, cw, ch);
 
-    const tileW = 136;
-    const tileH = 38;
-    const driftX1 = ((timeSec * 15) % tileW + tileW) % tileW;
-    const driftY1 = ((timeSec * 4.8) % tileH + tileH) % tileH;
-    const driftX2 = (((-timeSec * 11) % (tileW * 1.22)) + tileW * 1.22) % (tileW * 1.22);
-    const driftY2 = ((timeSec * 3.4) % (tileH * 1.15) + tileH * 1.15) % (tileH * 1.15);
+        const tileW = 136;
+        const tileH = 38;
+        const driftX1 = ((timeSec * 15) % tileW + tileW) % tileW;
+        const driftY1 = ((timeSec * 4.8) % tileH + tileH) % tileH;
+        const driftX2 = (((-timeSec * 11) % (tileW * 1.22)) + tileW * 1.22) % (tileW * 1.22);
+        const driftY2 = ((timeSec * 3.4) % (tileH * 1.15) + tileH * 1.15) % (tileH * 1.15);
 
-    sCtx.save();
-    sCtx.globalAlpha = 0.88;
-    for (let y = -tileH; y < ch + tileH; y += tileH) {
-      for (let x = -tileW; x < cw + tileW; x += tileW) {
-        const waveShift = Math.sin(timeSec * 1.15 + y * 0.08) * 6;
-        sCtx.drawImage(this.causticTile, x + driftX1 + waveShift, y + driftY1, tileW, tileH);
+        sCtx.save();
+        sCtx.globalAlpha = 0.88;
+        for (let y = -tileH; y < ch + tileH; y += tileH) {
+          for (let x = -tileW; x < cw + tileW; x += tileW) {
+            const waveShift = Math.sin(timeSec * 1.15 + y * 0.08) * 6;
+            sCtx.drawImage(this.causticTile, x + driftX1 + waveShift, y + driftY1, tileW, tileH);
+          }
+        }
+
+        sCtx.globalCompositeOperation = 'lighter';
+        sCtx.globalAlpha = 0.62;
+        const tileW2 = tileW * 1.22;
+        const tileH2 = tileH * 1.15;
+        for (let y = -tileH2; y < ch + tileH2; y += tileH2) {
+          for (let x = -tileW2; x < cw + tileW2; x += tileW2) {
+            const waveShift = Math.cos(timeSec * 0.92 - y * 0.07) * 5;
+            sCtx.drawImage(this.causticTile, x + driftX2 + waveShift, y + driftY2, tileW2, tileH2);
+          }
+        }
+
+        const cRgb = lightMode ? biome.causticRgbLight : biome.causticRgbDark;
+        sCtx.globalCompositeOperation = 'source-in';
+        const tintGrad = sCtx.createLinearGradient(0, 0, 0, ch);
+        tintGrad.addColorStop(0, rgba(cRgb, 0.12));
+        tintGrad.addColorStop(0.24, rgba(cRgb, 0.96));
+        tintGrad.addColorStop(0.65, rgba(cRgb, 0.68));
+        tintGrad.addColorStop(1, rgba(cRgb, 0.22));
+        sCtx.fillStyle = tintGrad;
+        sCtx.fillRect(0, 0, cw, ch);
+        sCtx.restore();
       }
     }
-
-    sCtx.globalCompositeOperation = 'lighter';
-    sCtx.globalAlpha = 0.62;
-    const tileW2 = tileW * 1.22;
-    const tileH2 = tileH * 1.15;
-    for (let y = -tileH2; y < ch + tileH2; y += tileH2) {
-      for (let x = -tileW2; x < cw + tileW2; x += tileW2) {
-        const waveShift = Math.cos(timeSec * 0.92 - y * 0.07) * 5;
-        sCtx.drawImage(this.causticTile, x + driftX2 + waveShift, y + driftY2, tileW2, tileH2);
-      }
-    }
-
-    const cRgb = lightMode ? biome.causticRgbLight : biome.causticRgbDark;
-    sCtx.globalCompositeOperation = 'source-in';
-    const tintGrad = sCtx.createLinearGradient(0, 0, 0, ch);
-    tintGrad.addColorStop(0, rgba(cRgb, 0.12));
-    tintGrad.addColorStop(0.24, rgba(cRgb, 0.96));
-    tintGrad.addColorStop(0.65, rgba(cRgb, 0.68));
-    tintGrad.addColorStop(1, rgba(cRgb, 0.22));
-    sCtx.fillStyle = tintGrad;
-    sCtx.fillRect(0, 0, cw, ch);
-    sCtx.restore();
 
     // Clip strictly to the actual coral sandbed contour so caustics never float in open water above the horizon
     ctx.save();
@@ -2765,16 +2980,11 @@ export class BlueHoleEnvironmentRenderer {
 
       const proximity = 1 - heightAboveSand / (h * 0.44);
       const rx = Math.max(12, f.species.baseSize * (0.65 + (1 - proximity) * 0.45));
-      const ry = Math.max(3.5, rx * 0.2);
+      const ry = Math.max(3.5, rx * 0.22);
       const alpha = proximity * proximity * (lightMode ? 0.24 : 0.34);
 
-      const sg = ctx.createRadialGradient(f.x, sandY, rx * 0.1, f.x, sandY, rx);
-      sg.addColorStop(0, `rgba(1, 10, 20, ${alpha.toFixed(3)})`);
-      sg.addColorStop(1, 'rgba(1, 10, 20, 0)');
-      ctx.fillStyle = sg;
-      ctx.beginPath();
-      ctx.ellipse(f.x, sandY, rx, ry, 0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(this.shadowSprite, f.x - rx, sandY - ry, rx * 2, ry * 2);
     }
     ctx.restore();
   }

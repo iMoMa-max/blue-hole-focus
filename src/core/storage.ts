@@ -92,6 +92,14 @@ export function loadSettings(): QuietSettings {
       ),
       aquariumSensitivity: sanitizeSensitivity(parsed.aquariumSensitivity),
       graphicsQuality: sanitizeGraphicsQuality(parsed.graphicsQuality),
+      ambientSoundEnabled:
+        typeof parsed.ambientSoundEnabled === 'boolean'
+          ? parsed.ambientSoundEnabled
+          : DEFAULT_SETTINGS.ambientSoundEnabled,
+      ambientVolume:
+        typeof parsed.ambientVolume === 'number' && Number.isFinite(parsed.ambientVolume)
+          ? Math.max(0.1, Math.min(1, parsed.ambientVolume))
+          : DEFAULT_SETTINGS.ambientVolume,
     };
 
     const savedVersion = parsed.settingsVersion ?? 1;

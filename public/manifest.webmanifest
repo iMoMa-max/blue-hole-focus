@@ -1,0 +1,19 @@
+{
+  "name": "蓝洞水族馆 · Blue Hole Focus",
+  "short_name": "蓝洞水族馆",
+  "description": "灵感源自《潜水员戴夫》的蓝洞专注与安静监测水族箱，收录 100 种 3D 海洋生物",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#020d1a",
+  "theme_color": "#050b12",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -136,10 +136,40 @@ function resolveTankFrameMetrics(
   };
 }
 
+export interface FishWaterOptics {
+  /** Ambient underwater fog/haze RGB from current depth biome. */
+  hazeRgb: [number, number, number];
+  /** Overhead sunbeam/caustic highlight RGB from current depth biome. */
+  rayRgb: [number, number, number];
+  /** Local sunbeam intensity at fish position (0..1). */
+  sunbeamFactor: number;
+  lightMode: boolean;
+}
+
+const TINT_SCRATCH_MAX_W = 320;
+const TINT_SCRATCH_MAX_H = 224;
+let tintScratchCanvas: HTMLCanvasElement | null = null;
+let tintScratchCtx: CanvasRenderingContext2D | null = null;
+
+function getTintScratchContext(): {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+} | null {
+  if (typeof document === 'undefined') return null;
+  if (!tintScratchCanvas) {
+    tintScratchCanvas = document.createElement('canvas');
+    tintScratchCanvas.width = TINT_SCRATCH_MAX_W;
+    tintScratchCanvas.height = TINT_SCRATCH_MAX_H;
+    tintScratchCtx = tintScratchCanvas.getContext('2d');
+  }
+  if (!tintScratchCtx) return null;
+  return { canvas: tintScratchCanvas, ctx: tintScratchCtx };
+}
+
 /**
  * Renders a pre-baked full-quality PBR 3D sprite frame onto the main tank's single
  * 2D Canvas with exact 1:1 world scale matching `Aquarium3DStage`, smooth yaw foreshortening,
- * pitch alignment, water depth attenuation, and entry bioluminescent glow.
+ * pitch alignment, Beer-Lambert underwater depth haze, dorsal sunbeam caustics, and entry glow.
  *
  * Returns `false` if the WebP sheet is still decoding or failed (e.g. offline `file://`
  * single-file build), allowing the caller to fall back seamlessly to 2D vector drawing.
@@ -150,6 +180,7 @@ export function drawBakedFish3DSprite(
   growthScale: number,
   viewScale: number,
   _timeSec: number,
+  optics?: FishWaterOptics,
 ): boolean {
   const meta = getFishSpriteEntry(fish.species.id);
   if (!meta) return false;
@@ -195,8 +226,10 @@ export function drawBakedFish3DSprite(
     ctx.restore();
   }
 
-  // Deep background attenuation for crisp spatial layering
-  ctx.globalAlpha = clamp(0.8 + clampedDepth * 0.2, 0.75, 1.0);
+  // Keep silhouettes crisp when underwater Beer-Lambert haze is active (prevents ghostly sticker look)
+  ctx.globalAlpha = optics
+    ? clamp(0.92 + clampedDepth * 0.08, 0.9, 1.0)
+    : clamp(0.8 + clampedDepth * 0.2, 0.75, 1.0);
 
   if (meta.upright) {
     // Upright buoyant creatures (jellyfish, sea-angel) tilt gently with horizontal drift
@@ -220,17 +253,83 @@ export function drawBakedFish3DSprite(
     ctx.scale(signedTurnScale, 1);
   }
 
-  ctx.drawImage(
-    img,
-    sx,
-    0,
-    resolved.frameW,
-    resolved.frameH,
-    -resolved.anchorX * drawW,
-    -resolved.anchorY * drawH,
-    drawW,
-    drawH,
-  );
+  // Beer-Lambert underwater haze (distant fish shift naturally into deep water hue)
+  // + subtle overhead Tyndall sunbeam dorsal glaze when swimming through light shafts
+  const isBiolum = Boolean(fish.species.traits?.bioluminescent);
+  const hazeAmount = optics
+    ? clamp(
+        (0.68 - clampedDepth) * (optics.lightMode ? 0.46 : 0.56) * (isBiolum ? 0.55 : 1.0),
+        0,
+        0.38,
+      )
+    : 0;
+  const sunGlaze = optics
+    ? clamp(optics.sunbeamFactor * (0.4 + clampedDepth * 0.6) * (optics.lightMode ? 0.28 : 0.22), 0, 0.28)
+    : 0;
+
+  let drewOptically = false;
+  if (optics && (hazeAmount > 0.03 || sunGlaze > 0.04)) {
+    const scratch = getTintScratchContext();
+    if (scratch) {
+      const fit = Math.min(
+        1,
+        TINT_SCRATCH_MAX_W / Math.max(1, resolved.frameW),
+        TINT_SCRATCH_MAX_H / Math.max(1, resolved.frameH),
+      );
+      const sw = Math.max(2, Math.min(TINT_SCRATCH_MAX_W, Math.round(resolved.frameW * fit)));
+      const sh = Math.max(2, Math.min(TINT_SCRATCH_MAX_H, Math.round(resolved.frameH * fit)));
+      const sCtx = scratch.ctx;
+
+      sCtx.globalCompositeOperation = 'source-over';
+      sCtx.globalAlpha = 1;
+      sCtx.clearRect(0, 0, sw, sh);
+      sCtx.drawImage(img, sx, 0, resolved.frameW, resolved.frameH, 0, 0, sw, sh);
+
+      sCtx.globalCompositeOperation = 'source-atop';
+      if (hazeAmount > 0.03) {
+        const [hr, hg, hb] = optics.hazeRgb;
+        sCtx.fillStyle = `rgba(${hr}, ${hg}, ${hb}, ${hazeAmount.toFixed(3)})`;
+        sCtx.fillRect(0, 0, sw, sh);
+      }
+
+      if (sunGlaze > 0.04) {
+        const [rr, rg, rb] = optics.rayRgb;
+        const dorsalGrad = sCtx.createLinearGradient(0, 0, 0, sh * 0.72);
+        dorsalGrad.addColorStop(0, `rgba(${rr}, ${rg}, ${rb}, ${sunGlaze.toFixed(3)})`);
+        dorsalGrad.addColorStop(1, `rgba(${rr}, ${rg}, ${rb}, 0)`);
+        sCtx.fillStyle = dorsalGrad;
+        sCtx.fillRect(0, 0, sw, sh * 0.75);
+      }
+
+      sCtx.globalCompositeOperation = 'source-over';
+      ctx.drawImage(
+        scratch.canvas,
+        0,
+        0,
+        sw,
+        sh,
+        -resolved.anchorX * drawW,
+        -resolved.anchorY * drawH,
+        drawW,
+        drawH,
+      );
+      drewOptically = true;
+    }
+  }
+
+  if (!drewOptically) {
+    ctx.drawImage(
+      img,
+      sx,
+      0,
+      resolved.frameW,
+      resolved.frameH,
+      -resolved.anchorX * drawW,
+      -resolved.anchorY * drawH,
+      drawW,
+      drawH,
+    );
+  }
 
   ctx.restore();
   return true;

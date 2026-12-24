@@ -15,18 +15,18 @@ import {
   getUnlockedSpeciesCountForLevel,
   pickSpawnSpeciesForLevel,
 } from '../../core/aquarium';
-import {
+import type {
   Bubble,
-  drawArticulatedCreature,
   FishEntity,
   Shockwave,
   SiltPuff,
   SparkParticle,
-  updateFishSpine,
-} from './aquariumRenderer';
+} from './aquariumPrimitives';
 import {
   BlueHoleEnvironmentRenderer,
+  computeWaterSunbeamFactor,
   LEVEL_BIOMES,
+  sampleCanyonSafeBounds,
 } from './blueHoleEnvironment';
 import type { Aquarium3DStage as Aquarium3DStageType } from '../../core/fish3d/Aquarium3DStage';
 import {
@@ -42,6 +42,27 @@ import {
   setActiveRenderTier,
 } from '../../core/fish3d/perfProfile';
 import { ThemeVisualProps } from './themeProps';
+
+type VectorFishRendererModule = Pick<
+  typeof import('./aquariumRenderer'),
+  'drawArticulatedCreature' | 'updateFishSpine'
+>;
+let cachedVectorRenderer: VectorFishRendererModule | null = null;
+let vectorRendererPromise: Promise<VectorFishRendererModule> | null = null;
+
+function ensureVectorFishRenderer(): VectorFishRendererModule | null {
+  if (cachedVectorRenderer) return cachedVectorRenderer;
+  if (!vectorRendererPromise) {
+    vectorRendererPromise = import('./aquariumRenderer').then((mod) => {
+      cachedVectorRenderer = {
+        drawArticulatedCreature: mod.drawArticulatedCreature,
+        updateFishSpine: mod.updateFishSpine,
+      };
+      return cachedVectorRenderer;
+    });
+  }
+  return null;
+}
 
 export interface ZenAquariumThemeProps extends ThemeVisualProps {
   renderTier?: ResolvedRenderTier;
@@ -1031,6 +1052,30 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
           if (hoveredFishUidRef.current === fish.uid) {
             fish.vx *= Math.pow(0.45, dt);
             fish.vy *= Math.pow(0.45, dt);
+          } else if (pointerRef.current.active && !isLargeBg) {
+            // Subtle organic water-displacement avoidance when cursor glides right next to a fish
+            const pdx = fish.x - pointerRef.current.x;
+            const pdy = fish.y - pointerRef.current.y;
+            const pd = Math.hypot(pdx, pdy);
+            if (pd > 12 && pd < 88) {
+              const push = ((88 - pd) / 88) * 34 * dt;
+              fish.vx += (pdx / pd) * push;
+              fish.vy += (pdy / pd) * push * 0.65;
+            }
+          }
+
+          // Alert reef-cave sheltering: when noise rises into alert/panic, reef fish tuck toward their coral caves
+          if (!isFocusMode && !isLargeBg && !isJelly && fish.scaredLevel >= 0.24) {
+            const shelterX = fish.hideCornerX * w;
+            const shelterY = fish.hideCornerY * h;
+            const sdx = shelterX - fish.x;
+            const sdy = shelterY - fish.y;
+            const sd = Math.hypot(sdx, sdy) || 1;
+            const pull = Math.min(1, (fish.scaredLevel - 0.2) * 1.45) * 44 * dt;
+            if (sd > 26) {
+              fish.vx += (sdx / sd) * pull;
+              fish.vy += (sdy / sd) * pull * 0.85;
+            }
           }
 
           if (isJelly) {
@@ -1047,20 +1092,24 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
             fish.vy *= Math.pow(0.28, dt);
           }
 
-          const marginX = isLargeBg ? w * 0.14 : w * 0.085;
-          const minY = isLargeBg ? h * 0.12 : h * 0.11;
+          // Blue Hole canyon-wall aware horizontal steering + natural depth bounds
+          const canyon = sampleCanyonSafeBounds(fish.y / Math.max(1, h), w);
+          const extraInset = isLargeBg ? w * 0.04 : 0;
+          const minX = canyon.minX + extraInset;
+          const maxX = canyon.maxX - extraInset;
+          const minY = isLargeBg ? h * 0.13 : h * 0.11;
           const maxY = isLargeBg ? h * 0.58 : h * 0.8;
-          if (fish.x < marginX && fish.x > -10) fish.vx += 78 * dt;
-          if (fish.x > w - marginX && fish.x < w + 10) fish.vx -= 78 * dt;
+          if (fish.x < minX && fish.x > -10) fish.vx += 84 * dt;
+          if (fish.x > maxX && fish.x < w + 10) fish.vx -= 84 * dt;
           if (fish.y < minY) fish.vy += 48 * dt;
           if (fish.y > maxY) fish.vy -= 48 * dt;
 
           if (!isJelly) {
-            const maxVy = baseCruise * 0.36;
+            const maxVy = baseCruise * 0.38;
             fish.vy = Math.max(-maxVy, Math.min(maxVy, fish.vy));
           }
 
-          const maxCalmSpd = baseCruise * 1.55;
+          const maxCalmSpd = baseCruise * (fish.scaredLevel >= 0.24 ? 1.85 : 1.55);
           const spd = Math.hypot(fish.vx, fish.vy);
           if (spd > maxCalmSpd) {
             fish.vx = (fish.vx / spd) * maxCalmSpd;
@@ -1093,16 +1142,36 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
       }
 
       // Draw creatures in strict back-to-front depth order on the single 2D Canvas (or fill-in before 3D mesh lands)
+      const activeBiome = LEVEL_BIOMES[currentLevel] ?? LEVEL_BIOMES[1];
+      const hazeRgb = lightMode ? activeBiome.hazeLight : activeBiome.hazeDark;
+      const rayRgb = lightMode ? activeBiome.rayRgbLight : activeBiome.rayRgbDark;
+
       for (let i = 0; i < fishes.length; i += 1) {
         const fish = fishes[i];
         if (use3D && stage3D?.hasActiveMesh(fish.uid)) {
           continue;
         }
 
+        const sunbeamFactor = computeWaterSunbeamFactor(
+          fish.x / Math.max(1, w),
+          fish.y / Math.max(1, h),
+          timeSec,
+          currentLevel,
+        );
         const renderedBaked =
           activeBudget.useBaked3D &&
-          drawBakedFish3DSprite(ctx, fish, growthScale, viewScale, timeSec);
+          drawBakedFish3DSprite(ctx, fish, growthScale, viewScale, timeSec, {
+            hazeRgb,
+            rayRgb,
+            sunbeamFactor,
+            lightMode,
+          });
         if (renderedBaked) {
+          continue;
+        }
+
+        const vecRenderer = ensureVectorFishRenderer();
+        if (!vecRenderer) {
           continue;
         }
 
@@ -1124,14 +1193,14 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
           : fish.species.kind === 'koi' || fish.species.kind === 'betta'
             ? 1.05
             : 0.85;
-        updateFishSpine(
+        vecRenderer.updateFishSpine(
           fish,
           segSpacing,
           waveAmp,
           isElongated ? 0.52 : 0.62,
           dt,
         );
-        drawArticulatedCreature(ctx, fish, growthScale, timeSec, viewScale);
+        vecRenderer.drawArticulatedCreature(ctx, fish, growthScale, timeSec, viewScale);
       }
 
       // Layer 2 (ONLY when Realtime-3D is enabled): Lazy Three.js WebGL Stage
@@ -1369,15 +1438,57 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
       stateRef.current.onSelectFish?.(hit.species);
       return;
     }
-    // Gentle tranquil water ripple on empty water tap (no fish food)
-    shockwavesRef.current.push({
-      x,
-      y,
-      r: 4,
-      maxR: 46,
-      alpha: 0.36,
-      hue: 'rgba(125, 211, 252,',
-    });
+    // Realistic concentric water ripple + micro-bubbles + subtle nearby fish reaction on water tap
+    shockwavesRef.current.push(
+      {
+        x,
+        y,
+        r: 4,
+        maxR: 64,
+        alpha: 0.42,
+        hue: 'rgba(165, 243, 252,',
+      },
+      {
+        x,
+        y,
+        r: 1,
+        maxR: 40,
+        alpha: 0.28,
+        hue: 'rgba(224, 242, 254,',
+      },
+    );
+
+    const w = Math.max(1, stageRef.current?.clientWidth || rect.width || 1200);
+    const h = Math.max(1, stageRef.current?.clientHeight || rect.height || 640);
+    for (let b = 0; b < 3 && bubblesRef.current.length < 105; b += 1) {
+      bubblesRef.current.push({
+        x: x / w + (Math.random() - 0.5) * 0.012,
+        y: y / h + (Math.random() - 0.5) * 0.012,
+        r: 1.2 + Math.random() * 2.2,
+        vy: 0.05 + Math.random() * 0.035,
+        wobble: Math.random() * Math.PI * 2,
+        isPanic: false,
+        life: 8,
+      });
+    }
+
+    for (const f of entitiesRef.current) {
+      if (f.fleeing || f.species.layer === 'bg') continue;
+      const dx = f.x - x;
+      const dy = f.y - y;
+      const d = Math.hypot(dx, dy);
+      if (d > 4 && d < 125) {
+        // Close tap: fish flicks smoothly away from the water disturbance
+        const imp = ((125 - d) / 125) * 34;
+        f.vx += (dx / d) * imp;
+        f.vy += (dy / d) * imp * 0.55;
+      } else if (d >= 125 && d < 260) {
+        // Distant ripple: fish turns gently toward the vibration out of curiosity
+        const attract = ((260 - d) / 135) * 14;
+        f.vx -= (dx / d) * attract;
+        f.vy -= (dy / d) * attract * 0.4;
+      }
+    }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {

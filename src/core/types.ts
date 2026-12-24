@@ -78,6 +78,10 @@ export interface QuietSettings {
   aquariumSensitivity: AquariumSensitivity;
   /** Adaptive graphics & rendering performance tier ('auto' | 'baked-3d' | 'realtime-3d' | 'lite-2d'). */
   graphicsQuality: GraphicsQualitySetting;
+  /** Optional procedural underwater ocean current & micro-bubble ambient soundscape (Focus Mode / non-mic). */
+  ambientSoundEnabled: boolean;
+  /** Volume (0.1–1.0) for the procedural underwater ambient soundscape. */
+  ambientVolume: number;
 }
 
 export const SETTINGS_VERSION = 6;
@@ -103,6 +107,8 @@ export const DEFAULT_SETTINGS: QuietSettings = {
   aquariumNoiseFleeCount: 10,
   aquariumSensitivity: 'normal',
   graphicsQuality: 'auto',
+  ambientSoundEnabled: false,
+  ambientVolume: 0.45,
 };
 
 export interface BreachEvent {

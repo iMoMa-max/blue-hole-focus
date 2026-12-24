@@ -1,18 +1,35 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Minimize2, Sparkles, X } from 'lucide-react';
 import { AudioInputDevice, AudioMonitor } from './audio/AudioMonitor';
 import { SoundNotifier } from './audio/SoundNotifier';
-import { AquariumCatalogModal } from './components/AquariumCatalogModal';
-import { CalibrationModal } from './components/CalibrationModal';
-import { CelebrationModal } from './components/CelebrationModal';
+import { UnderwaterAmbience } from './audio/UnderwaterAmbience';
 import { ConfirmModal } from './components/ConfirmModal';
 import { ControlBar } from './components/ControlBar';
-import { FishBioModal } from './components/FishBioModal';
 import { GraceShield } from './components/GraceShield';
-import { LiveWaveStrip } from './components/LiveWaveStrip';
-import { SessionReportModal } from './components/SessionReportModal';
-import { SettingsDrawer } from './components/SettingsDrawer';
 import { ZenAquariumTheme } from './components/themes/ZenAquariumTheme';
+
+// Code-split heavy modals, encyclopedia wiki, and audio telemetry strip so first paint stays fast
+const AquariumCatalogModal = lazy(() =>
+  import('./components/AquariumCatalogModal').then((m) => ({ default: m.AquariumCatalogModal })),
+);
+const CalibrationModal = lazy(() =>
+  import('./components/CalibrationModal').then((m) => ({ default: m.CalibrationModal })),
+);
+const CelebrationModal = lazy(() =>
+  import('./components/CelebrationModal').then((m) => ({ default: m.CelebrationModal })),
+);
+const FishBioModal = lazy(() =>
+  import('./components/FishBioModal').then((m) => ({ default: m.FishBioModal })),
+);
+const LiveWaveStrip = lazy(() =>
+  import('./components/LiveWaveStrip').then((m) => ({ default: m.LiveWaveStrip })),
+);
+const SessionReportModal = lazy(() =>
+  import('./components/SessionReportModal').then((m) => ({ default: m.SessionReportModal })),
+);
+const SettingsDrawer = lazy(() =>
+  import('./components/SettingsDrawer').then((m) => ({ default: m.SettingsDrawer })),
+);
 import {
   AcousticClassification,
   AcousticTelemetry,
@@ -59,6 +76,31 @@ interface PendingConfirm {
   onConfirm: () => void;
 }
 
+class LazyModalBoundary extends React.Component<
+  { resetKey: string; onError?: () => void; children: React.ReactNode },
+  { hasError: boolean }
+> {
+  override state = { hasError: false };
+
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true };
+  }
+
+  override componentDidCatch(): void {
+    this.props.onError?.();
+  }
+
+  override componentDidUpdate(prevProps: { resetKey: string }): void {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false });
+    }
+  }
+
+  override render(): React.ReactNode {
+    return this.state.hasError ? null : this.props.children;
+  }
+}
+
 export function App(): React.ReactElement {
   const [settings, setSettings] = useState<QuietSettings>(() => loadSettings());
   const [honor, setHonor] = useState<ClassHonorProfile>(() => loadHonorProfile());
@@ -71,9 +113,11 @@ export function App(): React.ReactElement {
   const [engine] = useState(() => new QuietEngine(settings));
   const [audioMonitor] = useState(() => new AudioMonitor());
   const [soundNotifier] = useState(() => new SoundNotifier());
+  const [underwaterAmbience] = useState(() => new UnderwaterAmbience());
   const engineRef = useRef<QuietEngine>(engine);
   const audioMonitorRef = useRef<AudioMonitor>(audioMonitor);
   const soundNotifierRef = useRef<SoundNotifier>(soundNotifier);
+  const underwaterAmbienceRef = useRef<UnderwaterAmbience>(underwaterAmbience);
   const lastFleeAlertAtMsRef = useRef<number>(-Infinity);
   const previousSoundModeRef = useRef<Exclude<SoundAlertMode, 'mute'>>('chime');
   const settingsRef = useRef(settings);
@@ -130,7 +174,33 @@ export function App(): React.ReactElement {
     () => resolveRenderTier(settings.graphicsQuality, autoDowngradedTier),
     [settings.graphicsQuality, autoDowngradedTier],
   );
-  setActiveRenderTier(resolvedRenderTier);
+
+  useEffect(() => {
+    setActiveRenderTier(resolvedRenderTier);
+  }, [resolvedRenderTier]);
+
+  // Sync procedural underwater ambient soundscape (automatically muted while classroom mic is live)
+  useEffect(() => {
+    const canPlayAmbient =
+      settings.ambientSoundEnabled && (workMode === 'focus' || !micActive);
+    underwaterAmbienceRef.current.sync({
+      enabled: canPlayAmbient,
+      volume: settings.ambientVolume,
+      level: levelProgress.current.level,
+    });
+  }, [
+    settings.ambientSoundEnabled,
+    settings.ambientVolume,
+    workMode,
+    micActive,
+    levelProgress.current.level,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      underwaterAmbienceRef.current.dispose();
+    };
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToastText(msg);
@@ -823,6 +893,19 @@ export function App(): React.ReactElement {
             })
           }
           onChangeGraphicsQuality={(graphicsQuality) => updateSettings({ graphicsQuality })}
+          onToggleAmbientSound={() => {
+            const next = !settings.ambientSoundEnabled;
+            updateSettings({ ambientSoundEnabled: next });
+            if (next) {
+              showToast(
+                !isFocusMode && micActive
+                  ? '已开启深海白噪音（安静模式收音中暂防干扰，切至专注模式即可聆听）'
+                  : '已开启深海白噪音声景（水流与礁石微气泡）',
+              );
+            } else {
+              showToast('已关闭深海白噪音声景');
+            }
+          }}
           onToggleFullscreen={() => void handleToggleFullscreen()}
           onRequestMic={() => {
             void ensureMicReady().then((ok) => {
@@ -918,103 +1001,128 @@ export function App(): React.ReactElement {
         )}
       </main>
 
-      {!isFocusMode && !isFullscreen && settings.showLiveWave && (
-        <LiveWaveStrip
-          waveHistory={snapshot.waveHistory}
-          liveTrace={liveTrace}
-          bands={bands}
-          telemetry={telemetry}
-          classification={classification}
-          audioActive={micActive}
-          currentDb={micActive ? liveRawDb : snapshot.currentDb}
-          settings={settings}
-          visible={settings.showLiveWave}
-          onToggleVisible={() =>
-            updateSettings({ showLiveWave: !settings.showLiveWave })
-          }
-          onOpenCalibration={() => void handleOpenCalibration()}
-        />
-      )}
-
-      {/* Modals & Drawers */}
-      <CalibrationModal
-        open={!isFocusMode && calibrationOpen}
-        audioMonitor={audioMonitorRef.current}
-        settings={settings}
-        onApply={(patch) => {
-          updateSettings(patch);
-          showToast('已更新环境底噪与监测阈值');
+      <LazyModalBoundary
+        resetKey={`${calibrationOpen}-${reportOpen}-${catalogOpen}-${selectedFish?.id ?? ''}-${settingsOpen}-${Boolean(celebrationSummary)}-${settings.showLiveWave}`}
+        onError={() => {
+          setCalibrationOpen(false);
+          setReportOpen(false);
+          setCatalogOpen(false);
+          setSelectedFish(null);
+          setSettingsOpen(false);
+          setCelebrationSummary(null);
+          showToast('面板模块加载失败，请检查网络或刷新重试');
         }}
-        onClose={() => setCalibrationOpen(false)}
-      />
+      >
+        <Suspense fallback={null}>
+          {!isFocusMode && !isFullscreen && settings.showLiveWave && (
+            <LiveWaveStrip
+              waveHistory={snapshot.waveHistory}
+              liveTrace={liveTrace}
+              bands={bands}
+              telemetry={telemetry}
+              classification={classification}
+              audioActive={micActive}
+              currentDb={micActive ? liveRawDb : snapshot.currentDb}
+              settings={settings}
+              visible={settings.showLiveWave}
+              onToggleVisible={() =>
+                updateSettings({ showLiveWave: !settings.showLiveWave })
+              }
+              onOpenCalibration={() => void handleOpenCalibration()}
+            />
+          )}
 
-      <SessionReportModal
-        open={reportOpen}
-        summary={reportSummary}
-        settings={settings}
-        honor={honor}
-        alreadyArchived={
-          Boolean(reportSummary && archivedSessionId === reportSummary.id)
-        }
-        onArchiveSession={handleArchiveSession}
-        onClose={() => setReportOpen(false)}
-      />
+          {/* Lazy-loaded Modals & Drawers */}
+          {!isFocusMode && calibrationOpen && (
+            <CalibrationModal
+              open
+              audioMonitor={audioMonitorRef.current}
+              settings={settings}
+              onApply={(patch) => {
+                updateSettings(patch);
+                showToast('已更新环境底噪与监测阈值');
+              }}
+              onClose={() => setCalibrationOpen(false)}
+            />
+          )}
 
-      <AquariumCatalogModal
-        open={catalogOpen}
-        initialTab={catalogTab}
-        unlockedFishIds={honor.unlockedFishIds}
-        fishCatchCounts={honor.fishCatchCounts}
-        tankFishIds={tankFishIds}
-        levelProgress={levelProgress}
-        renderTier={resolvedRenderTier}
-        onSelectFish={setSelectedFish}
-        onResetTank={handleRequestResetCatalog}
-        onClose={() => setCatalogOpen(false)}
-      />
+          {reportOpen && (
+            <SessionReportModal
+              open
+              summary={reportSummary}
+              settings={settings}
+              honor={honor}
+              alreadyArchived={
+                Boolean(reportSummary && archivedSessionId === reportSummary.id)
+              }
+              onArchiveSession={handleArchiveSession}
+              onClose={() => setReportOpen(false)}
+            />
+          )}
 
-      <FishBioModal
-        species={selectedFish}
-        catchCount={selectedFish ? (honor.fishCatchCounts[selectedFish.id] ?? 0) : 0}
-        renderTier={resolvedRenderTier}
-        onClose={() => setSelectedFish(null)}
-      />
+          {catalogOpen && (
+            <AquariumCatalogModal
+              open
+              initialTab={catalogTab}
+              unlockedFishIds={honor.unlockedFishIds}
+              fishCatchCounts={honor.fishCatchCounts}
+              tankFishIds={tankFishIds}
+              levelProgress={levelProgress}
+              renderTier={resolvedRenderTier}
+              onSelectFish={setSelectedFish}
+              onResetTank={handleRequestResetCatalog}
+              onClose={() => setCatalogOpen(false)}
+            />
+          )}
 
-      <SettingsDrawer
-        open={settingsOpen}
-        settings={settings}
-        resolvedRenderTier={resolvedRenderTier}
-        workMode={workMode}
-        devices={devices}
-        selectedDeviceId={selectedDeviceId}
-        onChangeDevice={(id) => void handleChangeDevice(id)}
-        onSwitchWorkMode={(m) => void handleSwitchWorkMode(m)}
-        onUpdateSettings={updateSettings}
-        onPreviewSound={(mode) => {
-          soundNotifierRef.current.unlock();
-          soundNotifierRef.current.playAlert(mode, settings.alertVolume);
-        }}
-        onTestScare={() => {
-          soundNotifierRef.current.unlock();
-          lastFleeAlertAtMsRef.current = -Infinity;
-          setScareToken((t) => t + 1);
-        }}
-        onResetSession={handleRequestResetSession}
-        onResetAquarium={handleRequestResetCatalog}
-        onClose={() => setSettingsOpen(false)}
-      />
+          {selectedFish && (
+            <FishBioModal
+              species={selectedFish}
+              catchCount={honor.fishCatchCounts[selectedFish.id] ?? 0}
+              renderTier={resolvedRenderTier}
+              onClose={() => setSelectedFish(null)}
+            />
+          )}
 
-      {celebrationSummary && (
-        <CelebrationModal
-          summary={celebrationSummary}
-          onViewReport={() => {
-            setCelebrationSummary(null);
-            handleOpenReport();
-          }}
-          onNewRound={handleCelebrationNewRound}
-          onClose={() => setCelebrationSummary(null)}
-        />
-      )}
+          {settingsOpen && (
+            <SettingsDrawer
+              open
+              settings={settings}
+              resolvedRenderTier={resolvedRenderTier}
+              workMode={workMode}
+              devices={devices}
+              selectedDeviceId={selectedDeviceId}
+              onChangeDevice={(id) => void handleChangeDevice(id)}
+              onSwitchWorkMode={(m) => void handleSwitchWorkMode(m)}
+              onUpdateSettings={updateSettings}
+              onPreviewSound={(mode) => {
+                soundNotifierRef.current.unlock();
+                soundNotifierRef.current.playAlert(mode, settings.alertVolume);
+              }}
+              onTestScare={() => {
+                soundNotifierRef.current.unlock();
+                lastFleeAlertAtMsRef.current = -Infinity;
+                setScareToken((t) => t + 1);
+              }}
+              onResetSession={handleRequestResetSession}
+              onResetAquarium={handleRequestResetCatalog}
+              onClose={() => setSettingsOpen(false)}
+            />
+          )}
+
+          {celebrationSummary && (
+            <CelebrationModal
+              summary={celebrationSummary}
+              onViewReport={() => {
+                setCelebrationSummary(null);
+                handleOpenReport();
+              }}
+              onNewRound={handleCelebrationNewRound}
+              onClose={() => setCelebrationSummary(null)}
+            />
+          )}
+        </Suspense>
+      </LazyModalBoundary>
 
       <ConfirmModal
         open={Boolean(confirmDialog)}

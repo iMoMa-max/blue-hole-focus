@@ -78,6 +78,7 @@ interface ControlBarProps {
   onOpenSettings: () => void;
   onToggleDisplayMode: () => void;
   onChangeGraphicsQuality?: (quality: GraphicsQualitySetting) => void;
+  onToggleAmbientSound?: () => void;
   onToggleFullscreen: () => void;
   onRequestMic: () => void;
 }
@@ -103,6 +104,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   onOpenSettings,
   onToggleDisplayMode,
   onChangeGraphicsQuality,
+  onToggleAmbientSound,
   onToggleFullscreen,
   onRequestMic,
 }) => {
@@ -465,7 +467,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
           <span className="hud-lab-sep hud-actions-sep" aria-hidden="true" />
 
           <div className="hud-tools-dock">
-            {!isFocus && (
+            {!isFocus ? (
               <button
                 type="button"
                 className={`btn icon-btn hud-icon-btn ${settings.showLiveWave ? 'is-active' : ''}`}
@@ -475,6 +477,22 @@ export const ControlBar: React.FC<ControlBarProps> = ({
               >
                 <Waves size={15} />
               </button>
+            ) : (
+              onToggleAmbientSound && (
+                <button
+                  type="button"
+                  className={`btn icon-btn hud-icon-btn ${settings.ambientSoundEnabled ? 'is-active' : ''}`}
+                  onClick={onToggleAmbientSound}
+                  title={
+                    settings.ambientSoundEnabled
+                      ? '关闭深海白噪音（水下水流与气泡声景）'
+                      : '开启深海白噪音（水下水流与气泡声景）'
+                  }
+                  aria-pressed={settings.ambientSoundEnabled}
+                >
+                  {settings.ambientSoundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
+                </button>
+              )
             )}
 
             <button
@@ -555,6 +573,41 @@ export const ControlBar: React.FC<ControlBarProps> = ({
                         </span>
                       </button>
                     </>
+                  )}
+
+                  {onToggleAmbientSound && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="hud-tool-row"
+                      onClick={onToggleAmbientSound}
+                    >
+                      <span className="hud-tool-row-left">
+                        <Waves
+                          size={14}
+                          className={`hud-tool-icon ${settings.ambientSoundEnabled ? 'is-cyan' : 'is-muted'}`}
+                        />
+                        <span>
+                          <strong>深海白噪音声景</strong>
+                          <small>
+                            {!isFocus && micActive
+                              ? '安静模式收音中自动暂停防干扰'
+                              : settings.ambientSoundEnabled
+                                ? '深海低频水流与气泡声播放中'
+                                : '纯合成水下白噪音（专注推荐）'}
+                          </small>
+                        </span>
+                      </span>
+                      <span
+                        className={`hud-tool-state-pill ${settings.ambientSoundEnabled && (isFocus || !micActive) ? 'is-on' : 'is-off'}`}
+                      >
+                        {!isFocus && micActive
+                          ? '防干扰'
+                          : settings.ambientSoundEnabled
+                            ? '开启'
+                            : '关闭'}
+                      </span>
+                    </button>
                   )}
 
                   <div className="hud-tool-theme-row">

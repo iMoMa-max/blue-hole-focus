@@ -601,6 +601,47 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
           </section>
         )}
 
+        {/* Procedural Underwater Ambient Soundscape */}
+        <section
+          className="glass-card"
+          style={{ padding: '14px', display: 'flex', flexDirection: 'column', gap: '10px' }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 700 }}>
+              <Volume2 size={15} style={{ color: '#38bdf8' }} />
+              <span>蓝洞水下白噪音（沉浸声景）</span>
+            </div>
+            <input
+              type="checkbox"
+              checked={settings.ambientSoundEnabled}
+              onChange={(e) => onUpdateSettings({ ambientSoundEnabled: e.target.checked })}
+              aria-label="开启蓝洞水下白噪音"
+            />
+          </div>
+
+          <p style={{ margin: 0, fontSize: '11.5px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+            实时合成深海低频水流与偶发礁石微气泡声，音色会随水域深度（Lv.1–Lv.6）渐变沉静。
+            {!isFocus && '（安静模式开启麦克风收音时将自动静音，避免回声干扰分贝计）'}
+          </p>
+
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
+              <span>白噪音音量</span>
+              <span className="tabular-nums" style={{ fontWeight: 700 }}>
+                {Math.round(settings.ambientVolume * 100)}%
+              </span>
+            </div>
+            <input
+              type="range"
+              min={0.1}
+              max={1.0}
+              step={0.05}
+              value={settings.ambientVolume}
+              onChange={(e) => onUpdateSettings({ ambientVolume: Number(e.target.value) })}
+            />
+          </div>
+        </section>
+
         {/* Shortcuts & Resets */}
         <section
           className="glass-card"
