@@ -6,18 +6,16 @@ import {
   ChevronDown,
   ChevronRight,
   Cpu,
-  Fish,
   Flame,
   Maximize2,
   Mic,
   Moon,
+  MoreHorizontal,
   Pause,
   Play,
   RotateCcw,
   Settings,
   ShieldAlert,
-  SlidersHorizontal,
-  Sparkles,
   Sun,
   Target,
   Timer,
@@ -66,6 +64,8 @@ interface ControlBarProps {
   resolvedRenderTier?: ResolvedRenderTier;
   levelProgress: AquariumLevelProgress;
   catalogCount: number;
+  zenIdle?: boolean;
+  onMenuOpenChange?: (open: boolean) => void;
   onSwitchWorkMode: (mode: AppWorkMode) => void;
   onToggleRun: () => void;
   onStartChallenge: (seconds: number) => void;
@@ -80,7 +80,7 @@ interface ControlBarProps {
   onChangeGraphicsQuality?: (quality: GraphicsQualitySetting) => void;
   onToggleAmbientSound?: () => void;
   onToggleFullscreen: () => void;
-  onRequestMic: () => void;
+  onRequestMic?: () => void;
 }
 
 export const ControlBar: React.FC<ControlBarProps> = ({
@@ -92,6 +92,8 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   resolvedRenderTier = 'baked-3d',
   levelProgress,
   catalogCount,
+  zenIdle = false,
+  onMenuOpenChange,
   onSwitchWorkMode,
   onToggleRun,
   onStartChallenge,
@@ -119,6 +121,10 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   useEffect(() => {
     setCustomMinutes(Math.max(1, Math.round(settings.challengeDurationSeconds / 60) || 15));
   }, [settings.challengeDurationSeconds]);
+
+  useEffect(() => {
+    onMenuOpenChange?.(timerMenuOpen || toolsMenuOpen);
+  }, [timerMenuOpen, toolsMenuOpen, onMenuOpenChange]);
 
   useEffect(() => {
     if (!timerMenuOpen && !toolsMenuOpen) return;
@@ -149,7 +155,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   const isFocus = workMode === 'focus';
   const isMuted = settings.soundAlertMode === 'mute';
   const isLight = settings.displayMode === 'light';
-  const { current, next, totalPoints, progress, isMaxLevel } = levelProgress;
+  const { current } = levelProgress;
 
   const isChallenge = snapshot.challengeRemainingSeconds !== null;
   const timerDisplay = isChallenge
@@ -167,7 +173,8 @@ export const ControlBar: React.FC<ControlBarProps> = ({
         ? 'is-warn'
         : 'is-live';
 
-  const sourceLabel = micActive ? `${liveDb.toFixed(1)} dB` : '待授权';
+  const isMenuOpen = timerMenuOpen || toolsMenuOpen;
+  const effectiveZenIdle = zenIdle && !isMenuOpen;
 
   const applyCustomMinutes = () => {
     const minutes = Math.min(180, Math.max(1, Math.round(Number(customMinutes) || 1)));
@@ -176,17 +183,12 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   };
 
   return (
-    <header className="top-hud marine-lab-hud">
-      <div className="marine-lab-ribbon glass-panel">
-        {/* Left Cluster: Minimalist Brand + Compact Quiet/Focus Toggle + Live Acoustic Readout */}
-        <div className="brand-group">
-          <div className="brand-logo" title="蓝洞水族馆 · Blue Hole Focus">
-            <Fish size={15} />
-          </div>
-          <span className="brand-name">蓝洞水族馆</span>
-
-          <span className="hud-lab-sep" aria-hidden="true" />
-
+    <header
+      className={`top-hud marine-lab-hud zen-hud ${effectiveZenIdle ? 'is-zen-idle' : ''}`}
+    >
+      <div className="marine-lab-ribbon zen-pill glass-panel">
+        {/* 1. Compact Quiet / Focus Switch (+ minimal live dB indicator only when mic is active in Quiet Mode) */}
+        <div className="zen-pill-secondary zen-pill-mode-group">
           <div className="mode-switch-pill" role="tablist" aria-label="运行模式切换">
             <button
               type="button"
@@ -194,7 +196,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
               aria-selected={!isFocus}
               className={`mode-switch-btn ${!isFocus ? 'is-active is-quiet-mode' : ''}`}
               onClick={() => onSwitchWorkMode('quiet')}
-              title="安静模式：教室噪音控制，麦克风实时监测，安静聚鱼、噪音吓走鱼群"
+              title="安静模式：实时环境噪音监测，保持安静聚鱼"
             >
               <Mic size={11} />
               <span>安静</span>
@@ -205,266 +207,188 @@ export const ControlBar: React.FC<ControlBarProps> = ({
               aria-selected={isFocus}
               className={`mode-switch-btn ${isFocus ? 'is-active is-focus-mode' : ''}`}
               onClick={() => onSwitchWorkMode('focus')}
-              title="专注模式：纯沉浸专注计时软件，与环境噪音无关"
+              title="专注模式：纯粹沉浸计时，不受环境噪音影响"
             >
               <Target size={11} />
               <span>专注</span>
             </button>
           </div>
 
-          {!isFocus && (
+          {!isFocus && micActive && (
             <button
               type="button"
-              className={`source-chip ${dbTone} tabular-nums`}
-              onClick={!micActive ? onRequestMic : onOpenCalibration}
-              title={
-                !micActive
-                  ? '点击立即请求麦克风授权'
-                  : `实时声压 ${liveDb.toFixed(1)} dB（警戒 ${settings.warningDb} / 超标 ${settings.breachDb}）· 点击快速校准`
-              }
+              className={`source-chip zen-db-chip ${dbTone} tabular-nums`}
+              onClick={onOpenCalibration}
+              title={`实时声压 ${liveDb.toFixed(1)} dB（警戒 ${settings.warningDb} / 超标 ${settings.breachDb}）· 点击校准`}
             >
               <span className="source-dot" />
-              <span className="source-label">{sourceLabel}</span>
+              <span className="source-label">{Math.round(liveDb)} dB</span>
             </button>
           )}
         </div>
 
-        {/* Center Cluster: Laboratory Depth Telemetry + Frameless Monospace Focus Clock */}
-        <div className="hud-center-cluster">
+        <span className="hud-lab-sep zen-pill-secondary" aria-hidden="true" />
+
+        {/* 2. Core Monospace Clock (remains whisper-soft and frameless in Zen Idle) */}
+        <div className="hud-timer-wrap zen-pill-clock" ref={timerWrapRef}>
           <button
             type="button"
-            className="hud-level-bar"
-            onClick={() => onOpenCatalog('levels')}
-            title="查看蓝洞水族馆等级与稀有鱼出现概率表 (B)"
+            className={`hud-timer-pill status-${statusTone} ${timerMenuOpen ? 'is-open' : ''}`}
+            onClick={() => {
+              setToolsMenuOpen(false);
+              setTimerMenuOpen((open) => !open);
+            }}
+            title={isFocus ? '点击调整专注时长' : '点击调整安静监测时长'}
+            aria-expanded={timerMenuOpen}
           >
-            <div className="hud-level-top">
-              <span className="hud-level-name">
-                <i
-                  className="hud-level-dot"
-                  style={{ background: current.accentColor, boxShadow: `0 0 8px ${current.accentColor}` }}
-                />
-                Lv.{current.level} {current.name}
+            <span className={`hud-timer-dot status-${statusTone} zen-pill-secondary`} />
+            <strong className="hud-timer-val tabular-nums">{timerDisplay}</strong>
+            <ChevronDown size={11} className="hud-timer-caret zen-pill-secondary" />
+            {isChallenge && (
+              <span className="hud-timer-bar zen-pill-secondary" aria-hidden="true">
+                <i style={{ width: `${Math.round(snapshot.challengeProgress * 100)}%` }} />
               </span>
-              <span className="hud-level-pts tabular-nums">
-                {isMaxLevel
-                  ? `${totalPoints.toLocaleString()} · MAX`
-                  : `${totalPoints.toLocaleString()}/${next?.minPoints.toLocaleString()}`}
-              </span>
-            </div>
-            <div className="hud-level-track">
-              <div
-                className="hud-level-fill"
-                style={{
-                  width: `${Math.round(progress * 100)}%`,
-                  background: `linear-gradient(90deg, #38bdf8, ${current.accentColor})`,
-                  boxShadow: `0 0 10px ${current.accentColor}99`,
-                }}
-              />
-            </div>
+            )}
           </button>
 
-          <span className="hud-lab-sep hud-center-sep" aria-hidden="true" />
+          {timerMenuOpen && (
+            <div className="hud-timer-popover glass-panel">
+              <div className="hud-timer-pop-head">
+                <span>{isFocus ? '专注时长' : '安静监测时长'}</span>
+                <small className="tabular-nums">
+                  {isChallenge ? '倒计时' : '自由正计时'}
+                </small>
+              </div>
 
-          {/* Compact Monospace Timer Pill + Dropdown Popover */}
-          <div className="hud-timer-wrap" ref={timerWrapRef}>
-            <button
-              type="button"
-              className={`hud-timer-pill status-${statusTone} ${timerMenuOpen ? 'is-open' : ''}`}
-              onClick={() => {
-                setToolsMenuOpen(false);
-                setTimerMenuOpen((open) => !open);
-              }}
-              title={
-                isFocus
-                  ? '点击设置专注倒计时目标与查看专注统计'
-                  : '点击设置教室安静倒计时目标与查看监测统计'
-              }
-              aria-expanded={timerMenuOpen}
-            >
-              <span className={`hud-timer-dot status-${statusTone}`} />
-              <strong className="hud-timer-val tabular-nums">{timerDisplay}</strong>
-              {running && !isFocus && (
-                <span className="hud-timer-streak tabular-nums">
-                  安静 {formatDuration(snapshot.quietSeconds)}
-                </span>
-              )}
-              {running && isFocus && isChallenge && snapshot.totalSeconds > 0 && (
-                <span className="hud-timer-streak tabular-nums">
-                  已专注 {formatDuration(snapshot.totalSeconds)}
-                </span>
-              )}
-              <ChevronDown size={12} className="hud-timer-caret" />
-              {isChallenge && (
-                <span className="hud-timer-bar" aria-hidden="true">
-                  <i style={{ width: `${Math.round(snapshot.challengeProgress * 100)}%` }} />
-                </span>
-              )}
-            </button>
-
-            {timerMenuOpen && (
-              <div className="hud-timer-popover glass-panel">
-                <div className="hud-timer-pop-head">
-                  <span>{isFocus ? '专注时长目标' : '教室安静时长目标'}</span>
-                  <small className="tabular-nums">
-                    {isChallenge ? '倒计时模式' : '自由正计时'}
-                  </small>
-                </div>
-
-                <div className="hud-timer-presets">
-                  {TIMER_PRESETS.map((preset) => (
-                    <button
-                      key={preset.seconds}
-                      type="button"
-                      className={`hud-timer-preset ${
-                        settings.challengeDurationSeconds === preset.seconds ? 'is-active' : ''
-                      }`}
-                      onClick={() => {
-                        onStartChallenge(preset.seconds);
-                        setTimerMenuOpen(false);
-                      }}
-                    >
-                      {preset.label}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="hud-timer-custom">
-                  <label htmlFor="hud-custom-minutes">自定义</label>
-                  <input
-                    id="hud-custom-minutes"
-                    type="number"
-                    min={1}
-                    max={180}
-                    value={customMinutes}
-                    onChange={(e) => setCustomMinutes(Number(e.target.value))}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') applyCustomMinutes();
-                      if (e.key === 'Escape') setTimerMenuOpen(false);
-                    }}
-                  />
-                  <span>分钟</span>
+              <div className="hud-timer-presets">
+                {TIMER_PRESETS.map((preset) => (
                   <button
+                    key={preset.seconds}
                     type="button"
-                    className="btn btn-primary"
-                    onClick={applyCustomMinutes}
-                    style={{ padding: '4px 10px', fontSize: '11px' }}
+                    className={`hud-timer-preset ${
+                      settings.challengeDurationSeconds === preset.seconds ? 'is-active' : ''
+                    }`}
+                    onClick={() => {
+                      onStartChallenge(preset.seconds);
+                      setTimerMenuOpen(false);
+                    }}
                   >
-                    应用
+                    {preset.label}
                   </button>
-                </div>
+                ))}
+              </div>
 
-                {isFocus ? (
-                  <div className="hud-timer-stats">
-                    <div className="hud-timer-stat">
-                      <span>
-                        <Timer size={12} /> 累计专注
-                      </span>
-                      <strong className="tabular-nums">
-                        {formatDuration(snapshot.totalSeconds)}
-                      </strong>
-                    </div>
-                    <div className="hud-timer-stat">
-                      <span>
-                        <Target size={12} className="is-quiet" /> 目标进度
-                      </span>
-                      <strong className="tabular-nums">
-                        {isChallenge
-                          ? `${Math.round(snapshot.challengeProgress * 100)}%`
-                          : '自由潜行'}
-                      </strong>
-                    </div>
-                    <div className="hud-timer-stat">
-                      <span>
-                        <Sparkles size={12} className="is-warn" /> 专注能量
-                      </span>
-                      <strong className="tabular-nums">+{snapshot.earnedEnergy}</strong>
-                    </div>
-                    <div className="hud-timer-stat">
-                      <span>
-                        <Fish size={12} className="is-quiet" /> 当前模式
-                      </span>
-                      <strong>专注 · 无噪</strong>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="hud-timer-stats">
-                    <div className="hud-timer-stat">
-                      <span>
-                        <Timer size={12} /> 有效安静
-                      </span>
-                      <strong className="tabular-nums">
-                        {formatDuration(snapshot.quietSeconds)}
-                      </strong>
-                    </div>
-                    <div className="hud-timer-stat">
-                      <span>
-                        <Award size={12} className="is-quiet" /> 安静率
-                      </span>
-                      <strong className="tabular-nums">{snapshot.quietRate.toFixed(1)}%</strong>
-                    </div>
-                    <div className="hud-timer-stat">
-                      <span>
-                        <Flame size={12} className="is-warn" /> 连续安静
-                      </span>
-                      <strong className="tabular-nums">
-                        {formatDuration(snapshot.currentStreakSeconds)}
-                      </strong>
-                    </div>
-                    <div className="hud-timer-stat">
-                      <span>
-                        <ShieldAlert
-                          size={12}
-                          className={snapshot.breachCount > 0 ? 'is-danger' : ''}
-                        />{' '}
-                        超标
-                      </span>
-                      <strong className="tabular-nums">{snapshot.breachCount} 次</strong>
-                    </div>
-                  </div>
-                )}
-
+              <div className="hud-timer-custom">
+                <label htmlFor="hud-custom-minutes">自定义</label>
+                <input
+                  id="hud-custom-minutes"
+                  type="number"
+                  min={1}
+                  max={180}
+                  value={customMinutes}
+                  onChange={(e) => setCustomMinutes(Number(e.target.value))}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') applyCustomMinutes();
+                    if (e.key === 'Escape') setTimerMenuOpen(false);
+                  }}
+                />
+                <span>分钟</span>
                 <button
                   type="button"
-                  className="btn hud-timer-reset-btn"
-                  onClick={() => {
-                    setTimerMenuOpen(false);
-                    onResetSession();
-                  }}
+                  className="btn btn-primary"
+                  onClick={applyCustomMinutes}
+                  style={{ padding: '4px 10px', fontSize: '11px' }}
                 >
-                  <RotateCcw size={12} />
-                  重新开始本局（积分归零，保留图鉴）
+                  应用
                 </button>
               </div>
-            )}
-          </div>
+
+              {isFocus ? (
+                <div className="hud-timer-stats">
+                  <div className="hud-timer-stat">
+                    <span>
+                      <Timer size={12} /> 累计专注
+                    </span>
+                    <strong className="tabular-nums">
+                      {formatDuration(snapshot.totalSeconds)}
+                    </strong>
+                  </div>
+                  <div className="hud-timer-stat">
+                    <span>
+                      <Target size={12} className="is-quiet" /> 目标进度
+                    </span>
+                    <strong className="tabular-nums">
+                      {isChallenge
+                        ? `${Math.round(snapshot.challengeProgress * 100)}%`
+                        : '自由潜行'}
+                    </strong>
+                  </div>
+                </div>
+              ) : (
+                <div className="hud-timer-stats">
+                  <div className="hud-timer-stat">
+                    <span>
+                      <Timer size={12} /> 有效安静
+                    </span>
+                    <strong className="tabular-nums">
+                      {formatDuration(snapshot.quietSeconds)}
+                    </strong>
+                  </div>
+                  <div className="hud-timer-stat">
+                    <span>
+                      <Award size={12} className="is-quiet" /> 安静率
+                    </span>
+                    <strong className="tabular-nums">{snapshot.quietRate.toFixed(1)}%</strong>
+                  </div>
+                  <div className="hud-timer-stat">
+                    <span>
+                      <Flame size={12} className="is-warn" /> 连续安静
+                    </span>
+                    <strong className="tabular-nums">
+                      {formatDuration(snapshot.currentStreakSeconds)}
+                    </strong>
+                  </div>
+                  <div className="hud-timer-stat">
+                    <span>
+                      <ShieldAlert
+                        size={12}
+                        className={snapshot.breachCount > 0 ? 'is-danger' : ''}
+                      />{' '}
+                      超标
+                    </span>
+                    <strong className="tabular-nums">{snapshot.breachCount} 次</strong>
+                  </div>
+                </div>
+              )}
+
+              <button
+                type="button"
+                className="btn hud-timer-reset-btn"
+                onClick={() => {
+                  setTimerMenuOpen(false);
+                  onResetSession();
+                }}
+              >
+                <RotateCcw size={12} />
+                重新开始本局（保留图鉴）
+              </button>
+            </div>
+          )}
         </div>
 
-        {/* Right Cluster: Primary Action + Marinca Atlas Pill + 4 Clean Utility Icons */}
-        <div className="hud-actions">
+        <span className="hud-lab-sep zen-pill-secondary" aria-hidden="true" />
+
+        {/* 3. Compact Start/Pause + Ambient Sound/Live Wave + Overflow Menu */}
+        <div className="hud-actions zen-pill-secondary zen-pill-actions">
           <button
             type="button"
-            className={`btn start-btn ${running ? 'is-running' : 'btn-primary'}`}
+            className={`btn start-btn zen-start-btn ${running ? 'is-running' : 'btn-primary'}`}
             onClick={onToggleRun}
-            title={isFocus ? '开始或暂停专注计时（Space）' : '开始或暂停教室安静监测（Space）'}
+            title={isFocus ? '开始或暂停专注（Space）' : '开始或暂停监测（Space）'}
           >
-            {running ? <Pause size={13} /> : <Play size={13} />}
-            <span>{running ? '暂停' : isFocus ? '开始专注' : '开始监测'}</span>
+            {running ? <Pause size={12} /> : <Play size={12} />}
+            <span>{running ? '暂停' : '开始'}</span>
           </button>
-
-          <button
-            type="button"
-            className="btn hud-catalog-btn"
-            onClick={() => onOpenCatalog('marinca')}
-            title="蓝洞海洋图鉴 & 等级概率表（B）"
-          >
-            <BookOpen size={13} />
-            <span>图鉴</span>
-            <em className="hud-catalog-count tabular-nums">
-              {catalogCount}/{FISH_SPECIES.length}
-            </em>
-          </button>
-
-          <span className="hud-lab-sep hud-actions-sep" aria-hidden="true" />
 
           <div className="hud-tools-dock">
             {!isFocus ? (
@@ -475,7 +399,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
                 title={settings.showLiveWave ? '隐藏底部实时声浪（W）' : '展开底部实时声浪（W）'}
                 aria-pressed={settings.showLiveWave}
               >
-                <Waves size={15} />
+                <Waves size={14} />
               </button>
             ) : (
               onToggleAmbientSound && (
@@ -485,26 +409,17 @@ export const ControlBar: React.FC<ControlBarProps> = ({
                   onClick={onToggleAmbientSound}
                   title={
                     settings.ambientSoundEnabled
-                      ? '关闭深海白噪音（水下水流与气泡声景）'
-                      : '开启深海白噪音（水下水流与气泡声景）'
+                      ? '关闭深海白噪音（水流与气泡声景）'
+                      : '开启深海白噪音（水流与气泡声景）'
                   }
                   aria-pressed={settings.ambientSoundEnabled}
                 >
-                  {settings.ambientSoundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
+                  {settings.ambientSoundEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
                 </button>
               )
             )}
 
-            <button
-              type="button"
-              className="btn icon-btn hud-icon-btn"
-              onClick={onOpenReport}
-              title={isFocus ? '专注统计报告与导出（R）' : '教室安静报告与导出（R）'}
-            >
-              <BarChart3 size={15} />
-            </button>
-
-            {/* Quick Tools & Settings Popover Trigger (houses Calibration, Mute, Theme & Full Settings) */}
+            {/* Overflow Menu: Catalog, Report, Soundscape, Theme, Graphics, Fullscreen & Full Settings */}
             <div className="hud-tools-wrap" ref={toolsWrapRef}>
               <button
                 type="button"
@@ -513,11 +428,12 @@ export const ControlBar: React.FC<ControlBarProps> = ({
                   setTimerMenuOpen(false);
                   setToolsMenuOpen((open) => !open);
                 }}
-                title="更多工具与水族馆设置（底噪校准 / 提醒音 / 主题 / 高级设置）"
+                title="更多（海洋图鉴 / 统计报告 / 水色主题 / 全屏 / 设置）"
+                aria-label="更多菜单"
                 aria-expanded={toolsMenuOpen}
                 aria-haspopup="menu"
               >
-                <SlidersHorizontal size={15} />
+                <MoreHorizontal size={15} />
                 {!isFocus && isMuted && (
                   <span className="hud-icon-badge-dot" aria-label="提醒音已静音" />
                 )}
@@ -526,9 +442,53 @@ export const ControlBar: React.FC<ControlBarProps> = ({
               {toolsMenuOpen && (
                 <div className="hud-tools-popover glass-panel" role="menu">
                   <div className="hud-tools-pop-head">
-                    <span>快捷实验室工具</span>
+                    <span>蓝洞水族馆</span>
                     <small>{isFocus ? '专注模式' : '安静模式'}</small>
                   </div>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="hud-tool-row"
+                    onClick={() => {
+                      setToolsMenuOpen(false);
+                      onOpenCatalog('marinca');
+                    }}
+                  >
+                    <span className="hud-tool-row-left">
+                      <BookOpen size={14} className="hud-tool-icon is-cyan" />
+                      <span>
+                        <strong>
+                          海洋图鉴 ({catalogCount}/{FISH_SPECIES.length})
+                        </strong>
+                        <small>
+                          当前水域 Lv.{current.level} {current.name}
+                        </small>
+                      </span>
+                    </span>
+                    <kbd className="hud-tool-kbd">B</kbd>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="hud-tool-row"
+                    onClick={() => {
+                      setToolsMenuOpen(false);
+                      onOpenReport();
+                    }}
+                  >
+                    <span className="hud-tool-row-left">
+                      <BarChart3 size={14} className="hud-tool-icon is-emerald" />
+                      <span>
+                        <strong>{isFocus ? '专注统计报告' : '教室安静报告'}</strong>
+                        <small>本局回顾与记录导出</small>
+                      </span>
+                    </span>
+                    <kbd className="hud-tool-kbd">R</kbd>
+                  </button>
+
+                  <div className="hud-tools-divider" />
 
                   {!isFocus && (
                     <>
@@ -538,14 +498,20 @@ export const ControlBar: React.FC<ControlBarProps> = ({
                         className="hud-tool-row"
                         onClick={() => {
                           setToolsMenuOpen(false);
-                          onOpenCalibration();
+                          if (!micActive && onRequestMic) {
+                            onRequestMic();
+                          } else {
+                            onOpenCalibration();
+                          }
                         }}
                       >
                         <span className="hud-tool-row-left">
                           <Mic size={14} className="hud-tool-icon is-cyan" />
                           <span>
-                            <strong>3 秒环境底噪校准</strong>
-                            <small>当前底噪 {settings.baselineDb} dB · 警戒 {settings.warningDb} dB</small>
+                            <strong>{micActive ? '3 秒环境底噪校准' : '授权麦克风并校准'}</strong>
+                            <small>
+                              底噪 {settings.baselineDb} dB · 警戒 {settings.warningDb} dB
+                            </small>
                           </span>
                         </span>
                         <kbd className="hud-tool-kbd">C</kbd>
@@ -618,8 +584,8 @@ export const ControlBar: React.FC<ControlBarProps> = ({
                         <Moon size={14} className="hud-tool-icon is-cyan" />
                       )}
                       <span>
-                        <strong>界面主题</strong>
-                        <small>{isLight ? '明亮水色（日间投影）' : '深海护眼（暗色）'}</small>
+                        <strong>界面水色</strong>
+                        <small>{isLight ? '明亮水色（日间）' : '深海护眼（暗色）'}</small>
                       </span>
                     </span>
                     <button
@@ -666,6 +632,25 @@ export const ControlBar: React.FC<ControlBarProps> = ({
                     </div>
                   )}
 
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="hud-tool-row"
+                    onClick={() => {
+                      setToolsMenuOpen(false);
+                      onToggleFullscreen();
+                    }}
+                  >
+                    <span className="hud-tool-row-left">
+                      <Maximize2 size={14} className="hud-tool-icon is-cyan" />
+                      <span>
+                        <strong>全屏沉浸</strong>
+                        <small>隐藏全部控件，纯净深海视野</small>
+                      </span>
+                    </span>
+                    <kbd className="hud-tool-kbd">F</kbd>
+                  </button>
+
                   <div className="hud-tools-divider" />
 
                   <button
@@ -680,7 +665,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
                     <span className="hud-tool-row-left">
                       <Settings size={14} className="hud-tool-icon is-cyan" />
                       <span>
-                        <strong>完整水族馆设置</strong>
+                        <strong>完整设置</strong>
                         <small>聚鱼间隔 · 灵敏度 · 麦克风 · 快捷键</small>
                       </span>
                     </span>
@@ -689,15 +674,6 @@ export const ControlBar: React.FC<ControlBarProps> = ({
                 </div>
               )}
             </div>
-
-            <button
-              type="button"
-              className="btn icon-btn hud-icon-btn hud-fullscreen-btn"
-              onClick={onToggleFullscreen}
-              title="全屏沉浸投影（F）"
-            >
-              <Maximize2 size={15} />
-            </button>
           </div>
         </div>
       </div>

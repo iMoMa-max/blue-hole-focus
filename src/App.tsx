@@ -38,10 +38,8 @@ import {
 } from './core/acoustics';
 import {
   computePointsAfterFlee,
-  FISH_RARITY_META,
   FishSpecies,
   getAquariumLevelProgress,
-  getLevelConfig,
 } from './core/aquarium';
 import {
   resolveRenderTier,
@@ -168,6 +166,8 @@ export function App(): React.ReactElement {
   const [catalogTab, setCatalogTab] = useState<'marinca' | 'levels'>('marinca');
   const [selectedFish, setSelectedFish] = useState<FishSpecies | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [hudMenuOpen, setHudMenuOpen] = useState(false);
+  const [zenIdle, setZenIdle] = useState(false);
   const [autoDowngradedTier, setAutoDowngradedTier] = useState<ResolvedRenderTier | null>(null);
 
   const resolvedRenderTier = useMemo(
@@ -234,37 +234,18 @@ export function App(): React.ReactElement {
 
   const handleFishArrived = useCallback(
     (species: FishSpecies, nextTankFishIds: string[]) => {
-      // 1. Update per-round aquarium points & check automatic round level-up
-      const prevPoints = sessionPointsRef.current;
-      const prevLevel = getAquariumLevelProgress(prevPoints).current.level;
-      const nextPoints = prevPoints + species.points;
-      const nextLevel = getAquariumLevelProgress(nextPoints).current.level;
+      // 1. Silently advance per-round aquarium depth & biome progression
+      const nextPoints = sessionPointsRef.current + species.points;
       sessionPointsRef.current = nextPoints;
       setSessionAquariumPoints(nextPoints);
       setTankFishIds(nextTankFishIds);
 
-      // 2. Permanently record species discovery in Marinca encyclopedia
-      const { updated, isNewSpecies } = recordFishCatalogToHonor(honorRef.current, species);
+      // 2. Permanently record species discovery in Marinca encyclopedia (no intrusive banner)
+      const { updated } = recordFishCatalogToHonor(honorRef.current, species);
       honorRef.current = updated;
       setHonor(updated);
-
-      const rarityLabel = FISH_RARITY_META[species.rarity].label;
-      if (nextLevel > prevLevel) {
-        const lvlCfg = getLevelConfig(nextLevel);
-        showToast(
-          `本局水族馆自动升级！Lv.${lvlCfg.level} ${lvlCfg.name}（${lvlCfg.depthLabel}）— ${lvlCfg.tierBadge}`,
-        );
-      } else if (isNewSpecies) {
-        showToast(
-          `图鉴新收集 [${rarityLabel}]「${species.name}」(+${species.points} 分)！`,
-        );
-      } else if (species.rarity === '史诗' || species.rarity === '传说') {
-        showToast(
-          `${rarityLabel}降临！「${species.name}」加入蓝洞 (+${species.points} 分)！`,
-        );
-      }
     },
-    [showToast],
+    [],
   );
 
   const handleTankResidentsChange = useCallback((nextTankFishIds: string[]) => {
@@ -291,19 +272,8 @@ export function App(): React.ReactElement {
           soundNotifierRef.current.playAlert(cfg.soundAlertMode, cfg.alertVolume);
         }
       }
-
-      if (result.leveledDown) {
-        const lvlCfg = getLevelConfig(result.newLevel);
-        showToast(
-          `鱼群受惊逃离 (-${result.actualLostPoints} 分)，本局水域回落至 Lv.${lvlCfg.level} ${lvlCfg.name}`,
-        );
-      } else if (result.actualLostPoints > 0) {
-        showToast(
-          `${fledSpecies.length} 尾鱼受惊逃离，本局积分 -${result.actualLostPoints} 分`,
-        );
-      }
     },
-    [showToast],
+    [],
   );
 
   const executeResetCatalog = useCallback(() => {
@@ -506,7 +476,7 @@ export function App(): React.ReactElement {
     setSettingsOpen(false);
     setConfirmDialog(null);
     setSnapshot(engineRef.current.getSnapshot());
-    showToast('已重开本局：积分已归零并回到 Lv.1，已收集图鉴已保留');
+    showToast('已重新开始本局（已收集图鉴已保留）');
   }, [showToast]);
 
   const handleRequestResetSession = useCallback(() => {
@@ -520,7 +490,7 @@ export function App(): React.ReactElement {
     setConfirmDialog({
       title: '重新开始本局专注',
       message:
-        '将清空本局专注计时、声浪记录与本局水族馆积分（鱼缸将恢复 Lv.1 初始状态），已收集的海洋图鉴会完整保留。确定继续吗？',
+        '将清空本局专注计时、声浪记录与本局水域进度（已收集的海洋图鉴会完整保留）。确定继续吗？',
       confirmLabel: '确认重开本局',
       danger: false,
       onConfirm: executeResetSession,
@@ -554,9 +524,9 @@ export function App(): React.ReactElement {
       setSnapshot(engine.getSnapshot());
 
       if (seconds > 0) {
-        showToast(`新一轮 ${Math.round(seconds / 60)} 分钟蓝洞专注目标已就绪`);
+        showToast(`已设为 ${Math.round(seconds / 60)} 分钟倒计时`);
       } else {
-        showToast('已切换为自由正计时潜行模式');
+        showToast('已切换为自由正计时');
       }
     },
     [settings, showToast, updateSettings],
@@ -575,7 +545,7 @@ export function App(): React.ReactElement {
     setArchivedSessionId(null);
     setCelebrationSummary(null);
     setSnapshot(engine.getSnapshot());
-    showToast('新一局蓝洞下潜开始，本局积分与计时已归零');
+    showToast('新一轮潜行开始');
   }, [settings, showToast]);
 
   const handleSwitchWorkMode = useCallback(
@@ -596,11 +566,11 @@ export function App(): React.ReactElement {
         setErrorBanner(null);
         setCalibrationOpen(false);
         setSnapshot(engineRef.current.getSnapshot());
-        showToast('已切换至「专注模式」：纯沉浸专注计时，与环境噪音无关');
+        showToast('已切换至专注模式');
       } else {
         const ok = await ensureMicReady();
         if (ok) {
-          showToast('已切换至「安静模式」：已开启实时噪音监测，安静聚鱼、噪音惊吓扣分');
+          showToast('已切换至安静模式（实时噪音监测中）');
         }
       }
     },
@@ -858,11 +828,61 @@ export function App(): React.ReactElement {
   const hasVisibleLiveWave = !isFocusMode && !isFullscreen && settings.showLiveWave;
   const tankPaused = catalogOpen || Boolean(selectedFish);
 
+  const hasOpenOverlay =
+    hudMenuOpen ||
+    calibrationOpen ||
+    reportOpen ||
+    settingsOpen ||
+    catalogOpen ||
+    Boolean(selectedFish) ||
+    Boolean(celebrationSummary) ||
+    Boolean(confirmDialog) ||
+    Boolean(errorBanner);
+  const isQuietAlert =
+    !isFocusMode &&
+    (snapshot.status === 'breach' ||
+      snapshot.status === 'grace-buffer' ||
+      snapshot.status === 'warning');
+  const canZenAutoFade = snapshot.running && !isFullscreen && !hasOpenOverlay && !isQuietAlert;
+
+  // Automatically fade top Zen pill into a whisper-soft frameless clock after 3.5s of idle focus
+  useEffect(() => {
+    if (!canZenAutoFade) {
+      setZenIdle(false);
+      return;
+    }
+
+    let idleTimerId = window.setTimeout(() => {
+      setZenIdle(true);
+    }, 3500);
+
+    const wakeAndRearm = () => {
+      setZenIdle(false);
+      window.clearTimeout(idleTimerId);
+      idleTimerId = window.setTimeout(() => {
+        setZenIdle(true);
+      }, 3500);
+    };
+
+    window.addEventListener('pointermove', wakeAndRearm, { passive: true });
+    window.addEventListener('pointerdown', wakeAndRearm, { passive: true });
+    window.addEventListener('keydown', wakeAndRearm, { passive: true });
+    window.addEventListener('touchstart', wakeAndRearm, { passive: true });
+
+    return () => {
+      window.clearTimeout(idleTimerId);
+      window.removeEventListener('pointermove', wakeAndRearm);
+      window.removeEventListener('pointerdown', wakeAndRearm);
+      window.removeEventListener('keydown', wakeAndRearm);
+      window.removeEventListener('touchstart', wakeAndRearm);
+    };
+  }, [canZenAutoFade]);
+
   return (
     <div
       className={`app-shell mode-${workMode} status-${shellStatus} ${
         hasVisibleLiveWave ? 'has-live-wave' : ''
-      }`}
+      } ${zenIdle ? 'is-zen-idle' : ''}`}
       data-perf={resolvedRenderTier}
     >
       {!isFullscreen && (
@@ -875,6 +895,8 @@ export function App(): React.ReactElement {
           resolvedRenderTier={resolvedRenderTier}
           levelProgress={levelProgress}
           catalogCount={honor.unlockedFishIds.length}
+          zenIdle={zenIdle}
+          onMenuOpenChange={setHudMenuOpen}
           onSwitchWorkMode={(mode) => void handleSwitchWorkMode(mode)}
           onToggleRun={() => void handleToggleRun()}
           onStartChallenge={handleStartChallenge}

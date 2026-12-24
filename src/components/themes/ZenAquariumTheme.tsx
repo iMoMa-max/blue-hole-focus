@@ -1,7 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Compass, Fish, Sparkles } from 'lucide-react';
 import {
-  AQUARIUM_LEVELS,
   AQUARIUM_MAX_FISH,
   clampNoiseFleeCount,
   clampSpawnIntervalSec,
@@ -9,10 +7,7 @@ import {
   computeFishGrowthScale,
   computeNoiseFleePlan,
   createInitialAquariumSpecies,
-  FISH_RARITY_META,
   FishSpecies,
-  formatRarityPercent,
-  getUnlockedSpeciesCountForLevel,
   pickSpawnSpeciesForLevel,
 } from '../../core/aquarium';
 import type {
@@ -20,7 +15,6 @@ import type {
   FishEntity,
   Shockwave,
   SiltPuff,
-  SparkParticle,
 } from './aquariumPrimitives';
 import {
   BlueHoleEnvironmentRenderer,
@@ -70,29 +64,6 @@ export interface ZenAquariumThemeProps extends ThemeVisualProps {
   onAutoDowngrade?: (nextTier: ResolvedRenderTier) => void;
 }
 
-interface FloatingPopup {
-  x: number;
-  y: number;
-  vy: number;
-  text: string;
-  subtext?: string;
-  color: string;
-  life: number;
-  maxLife: number;
-}
-
-interface TankStats {
-  activeCount: number;
-  speciesCount: number;
-  tankPointsValue: number;
-  addedCount: number;
-  scaredAwayCount: number;
-  nextSpawnSec: number;
-  spawnProgress: number;
-  mood: 'calm' | 'alert' | 'panic' | 'empty';
-  lastEventText: string;
-}
-
 export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
   workMode,
   snapshot,
@@ -109,14 +80,12 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
   onFishFled,
   onSelectFish,
   onTankResidentsChange,
-  onOpenAquariumCatalog,
 }) => {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const bgCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const glCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fgCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const stage3DRef = useRef<Aquarium3DStageType | null>(null);
-  const spawnFillRef = useRef<HTMLDivElement | null>(null);
   const hoveredFishUidRef = useRef<string | null>(null);
   const [hoveringFish, setHoveringFish] = useState(false);
 
@@ -164,43 +133,19 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
   const fishUidSeqRef = useRef(1);
   const bubblesRef = useRef<Bubble[]>([]);
   const shockwavesRef = useRef<Shockwave[]>([]);
-  const sparksRef = useRef<SparkParticle[]>([]);
   const siltsRef = useRef<SiltPuff[]>([]);
-  const popupsRef = useRef<FloatingPopup[]>([]);
-  const pointerRef = useRef<{ x: number; y: number; active: boolean; lastTrail: number }>({
+  const pointerRef = useRef<{ x: number; y: number; active: boolean }>({
     x: -999,
     y: -999,
     active: false,
-    lastTrail: 0,
   });
 
   const spawnElapsedRef = useRef(0);
   const fleeCooldownRef = useRef(0);
   const lastSeverityRankRef = useRef(0);
-  const addedCountRef = useRef(0);
-  const scaredAwayCountRef = useRef(0);
-  const lastEventTextRef = useRef(
-    workMode === 'focus'
-      ? '专注模式 · 点击「开始专注」开始沉浸潜行'
-      : '安静模式 · 点击「开始监测」后开始计时与聚鱼',
-  );
   const prevDbRef = useRef(currentLiveDb);
   const ambientFloorRef = useRef(settings.baselineDb);
   const peakScareRef = useRef(0);
-  const prevLevelRef = useRef(levelProgress.current.level);
-
-  const [tankStats, setTankStats] = useState<TankStats>({
-    activeCount: 3,
-    speciesCount: 2,
-    tankPointsValue: 35,
-    addedCount: 0,
-    scaredAwayCount: 0,
-    nextSpawnSec: spawnIntervalSec,
-    spawnProgress: 0,
-    mood: 'calm',
-    lastEventText: lastEventTextRef.current,
-  });
-  const lastUiStatsRef = useRef<TankStats>(tankStats);
 
   const makeFishEntity = (
     species: FishSpecies,
@@ -267,23 +212,12 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
     }
     entitiesRef.current = initialSpecies.map((sp) => makeFishEntity(sp, w, h, false));
     entitiesRef.current.sort((a, b) => a.depth - b.depth);
-    popupsRef.current = [];
     spawnElapsedRef.current = 0;
-    addedCountRef.current = 0;
-    scaredAwayCountRef.current = 0;
-    lastEventTextRef.current =
-      stateRef.current.workMode === 'focus'
-        ? resetToken > 0
-          ? '新一局专注已就绪（Lv.1）· 点击「开始专注」开始计时'
-          : '专注模式 · 点击「开始专注」开始沉浸潜行'
-        : resetToken > 0
-          ? '新一局已就绪（Lv.1）· 点击「开始监测」开始计时与聚鱼'
-          : '安静模式 · 点击「开始监测」后开始计时与聚鱼';
     stateRef.current.onTankResidentsChange(initialSpecies.map((sp) => sp.id));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resetToken]);
 
-  // Immediately clear acoustic panic state & update status copy when switching work mode
+  // Immediately clear acoustic panic state when switching to Focus Mode
   const prevWorkModeRef = useRef(workMode);
   useEffect(() => {
     if (prevWorkModeRef.current === workMode) return;
@@ -292,80 +226,14 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
       peakScareRef.current = 0;
       fleeCooldownRef.current = 0;
       lastSeverityRankRef.current = 0;
-      popupsRef.current = [];
       for (const f of entitiesRef.current) {
         if (!f.fleeing) {
           f.scaredLevel = 0;
           f.panicTimer = 0;
         }
       }
-      lastEventTextRef.current = stateRef.current.snapshot.running
-        ? '专注模式进行中 · 沉浸专注，不受环境噪音影响'
-        : stateRef.current.snapshot.totalSeconds > 0
-          ? '专注已暂停 · 点击「开始专注」继续计时'
-          : '专注模式 · 点击「开始专注」开始沉浸潜行';
-    } else {
-      lastEventTextRef.current = stateRef.current.snapshot.running
-        ? `安静模式进行中 · 保持安静 ${stateRef.current.spawnIntervalSec} 秒游来 1 条新鱼 · 噪音将吓走 ${stateRef.current.noiseFleeCount} 尾鱼`
-        : stateRef.current.snapshot.totalSeconds > 0
-          ? '监测已暂停 · 点击「开始监测」继续安静计时'
-          : '安静模式 · 点击「开始监测」后开始计时与聚鱼';
     }
   }, [workMode]);
-
-  // Keep bottom status text crisp as soon as the user starts or pauses
-  useEffect(() => {
-    if (addedCountRef.current > 0) return;
-    if (workMode === 'focus') {
-      if (snapshot.running) {
-        lastEventTextRef.current = '专注模式进行中 · 沉浸专注，不受环境噪音影响';
-      } else if (snapshot.totalSeconds > 0) {
-        lastEventTextRef.current = '专注已暂停 · 点击「开始专注」继续计时';
-      }
-    } else {
-      if (snapshot.running) {
-        lastEventTextRef.current = `安静模式进行中 · 保持安静 ${stateRef.current.spawnIntervalSec} 秒游来 1 条新鱼 · 噪音将吓走 ${stateRef.current.noiseFleeCount} 尾鱼`;
-      } else if (snapshot.totalSeconds > 0) {
-        lastEventTextRef.current = '监测已暂停 · 点击「开始监测」继续安静计时';
-      }
-    }
-  }, [workMode, snapshot.running, snapshot.totalSeconds]);
-
-  // Spawn celebration golden sparks when aquarium automatically levels up
-  useEffect(() => {
-    const currLevel = levelProgress.current.level;
-    if (currLevel > prevLevelRef.current) {
-      const w = stageRef.current?.clientWidth || 1200;
-      const h = stageRef.current?.clientHeight || 640;
-      for (let i = 0; i < 36; i += 1) {
-        const angle = (i / 36) * Math.PI * 2;
-        sparksRef.current.push({
-          x: w * 0.5 + (Math.random() - 0.5) * 140,
-          y: h * 0.42 + (Math.random() - 0.5) * 60,
-          vx: Math.cos(angle) * (40 + Math.random() * 85),
-          vy: Math.sin(angle) * (35 + Math.random() * 65) - 25,
-          r: 2.2 + Math.random() * 2.4,
-          alpha: 1,
-          color: i % 2 === 0 ? '#fbbf24' : '#67e8f9',
-        });
-      }
-      popupsRef.current.push({
-        x: w * 0.5,
-        y: h * 0.34,
-        vy: -20,
-        text: `⬆ 水族馆升级！Lv.${currLevel} ${levelProgress.current.name}`,
-        subtext: levelProgress.current.tierBadge,
-        color: '#fbbf24',
-        life: 3.6,
-        maxLife: 3.6,
-      });
-    }
-    prevLevelRef.current = currLevel;
-  }, [
-    levelProgress.current.level,
-    levelProgress.current.name,
-    levelProgress.current.tierBadge,
-  ]);
 
   const spawnOneFish = (explicitSpecies?: FishSpecies, fromEdge = true) => {
     const w = stageRef.current?.clientWidth || 1200;
@@ -376,7 +244,6 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
     const presentIds = resident.map((f) => f.species.id);
     const species = explicitSpecies ?? pickSpawnSpeciesForLevel(currentLvl, presentIds);
     preloadFishSprite(species.id);
-    const rarityMeta = FISH_RARITY_META[species.rarity];
 
     let nextResidentIds = presentIds;
     if (resident.length < AQUARIUM_MAX_FISH) {
@@ -386,68 +253,19 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
       nextResidentIds = [...presentIds, species.id];
 
       if (fromEdge) {
-        const entryX = fish.x < w * 0.5 ? Math.min(w * 0.24, 150) : Math.max(w * 0.76, w - 150);
-        const isEpicOrLeg = species.rarity === '史诗' || species.rarity === '传说';
+        // Subtle organic water entry ripple with zero gamified popups or fireworks
+        const isRareArrival = species.rarity === '史诗' || species.rarity === '传说';
         shockwavesRef.current.push({
-          x: fish.x < w * 0.5 ? 28 : w - 28,
+          x: fish.x < w * 0.5 ? 24 : w - 24,
           y: fish.y,
-          r: 8,
-          maxR: isEpicOrLeg ? 240 : 145,
-          alpha: isEpicOrLeg ? 0.8 : 0.6,
-          hue:
-            species.rarity === '传说'
-              ? 'rgba(251, 191, 36,'
-              : species.rarity === '史诗'
-                ? 'rgba(192, 132, 252,'
-                : 'rgba(56, 189, 248,',
-        });
-        if (isEpicOrLeg) {
-          const sparkCount = species.rarity === '传说' ? 28 : 16;
-          for (let s = 0; s < sparkCount; s += 1) {
-            const a = (s / sparkCount) * Math.PI * 2;
-            sparksRef.current.push({
-              x: entryX,
-              y: fish.y,
-              vx: Math.cos(a) * (35 + Math.random() * 75),
-              vy: Math.sin(a) * (35 + Math.random() * 75),
-              r: 2 + Math.random() * 2.2,
-              alpha: 1,
-              color: rarityMeta.color,
-            });
-          }
-        }
-        popupsRef.current.push({
-          x: entryX,
-          y: Math.max(115, Math.min(h - 140, fish.y - 12)),
-          vy: -24,
-          text:
-            species.rarity === '传说'
-              ? `★ 传说降临！+${species.points} 分 · ${species.name}`
-              : species.rarity === '史诗'
-                ? `✦ 史诗现身！+${species.points} 分 · ${species.name}`
-                : `+${species.points} 积分 · ${species.name}`,
-          subtext: `[${rarityMeta.label}] 游入蓝洞水族馆`,
-          color: rarityMeta.color,
-          life: isEpicOrLeg ? 3.8 : 2.8,
-          maxLife: isEpicOrLeg ? 3.8 : 2.8,
+          r: 6,
+          maxR: isRareArrival ? 150 : 105,
+          alpha: isRareArrival ? 0.42 : 0.3,
+          hue: 'rgba(125, 211, 252,',
         });
       }
-    } else {
-      // Tank is at visual capacity, still award species points & show floating score!
-      popupsRef.current.push({
-        x: w * 0.5,
-        y: h * 0.36,
-        vy: -22,
-        text: `+${species.points} 积分 · ${species.name}`,
-        subtext: `[${rarityMeta.label}] 鱼缸满员 · 积分已入账`,
-        color: rarityMeta.color,
-        life: 2.6,
-        maxLife: 2.6,
-      });
     }
 
-    addedCountRef.current += 1;
-    lastEventTextRef.current = `[${rarityMeta.label}]「${species.name}」加入蓝洞 (+${species.points} 积分)`;
     stateRef.current.onFishArrived(species, nextResidentIds);
   };
 
@@ -464,7 +282,7 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
         y: by,
         r: 18,
         maxR: Math.max(w, h) * 0.82,
-        alpha: 0.6,
+        alpha: 0.55,
         hue: 'rgba(251, 113, 133,',
       },
       {
@@ -472,7 +290,7 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
         y: by,
         r: 5,
         maxR: Math.max(w, h) * 0.58,
-        alpha: 0.44,
+        alpha: 0.4,
         hue: 'rgba(56, 189, 248,',
       },
     );
@@ -491,7 +309,6 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
     const candidates = entitiesRef.current.filter((f) => !f.fleeing);
     if (candidates.length === 0) {
       spawnElapsedRef.current = 0;
-      lastEventTextRef.current = `鱼群都被吓走啦！保持安静 ${stateRef.current.spawnIntervalSec} 秒迎接新鱼`;
       return;
     }
 
@@ -550,24 +367,7 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
 
     // Reset quiet spawn timer when noise actually scares fish away
     const fledSpecies = victims.map((v) => v.species);
-    const lostPoints = fledSpecies.reduce((sum, sp) => sum + sp.points, 0);
     spawnElapsedRef.current = 0;
-    scaredAwayCountRef.current += victims.length;
-    lastEventTextRef.current =
-      victims.length === 1
-        ? `噪音惊吓！「${victims[0].species.name}」受惊逃离 (-${lostPoints} 分)`
-        : `噪音惊吓！${victims.length} 尾鱼（含「${victims[0].species.name}」）受惊逃离 (-${lostPoints} 分)`;
-
-    popupsRef.current.push({
-      x: Math.max(150, Math.min(w - 150, victims[0].x)),
-      y: Math.max(88, Math.min(h - 96, victims[0].y - 16)),
-      vy: -22,
-      text: `-${lostPoints} 积分 · ${victims.length} 尾鱼受惊逃离`,
-      subtext: '请降低噪音，保持安静重新积累积分',
-      color: '#fb7185',
-      life: 2.3,
-      maxLife: 2.3,
-    });
 
     const remainingIds = entitiesRef.current
       .filter((f) => !f.fleeing)
@@ -659,7 +459,6 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
 
     let rafId = 0;
     let lastTime = performance.now();
-    let lastUiSync = 0;
     let currentDpr2D = 1;
     let currentCssW = 1;
     let currentCssH = 1;
@@ -851,58 +650,6 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
               spawnOneFish(undefined, true);
             }
           }
-        }
-      }
-
-      // Smooth 60fps direct DOM update for the full-width bottom spawn countdown bar
-      const liveProgress = Math.max(
-        0,
-        Math.min(1, spawnElapsedRef.current / Math.max(1, currentSpawnInterval)),
-      );
-      if (spawnFillRef.current) {
-        spawnFillRef.current.style.width = `${(liveProgress * 100).toFixed(3)}%`;
-      }
-
-      // Sync HUD counters ONLY when a displayed metric actually changes (0 idle React re-renders!)
-      if (now - lastUiSync > 100) {
-        lastUiSync = now;
-        const residents = entitiesRef.current.filter((f) => !f.fleeing);
-        const speciesSet = new Set(residents.map((f) => f.species.id));
-        const tankPointsValue = residents.reduce((sum, f) => sum + f.species.points, 0);
-        const mood: TankStats['mood'] = isFocusMode
-          ? 'calm'
-          : residents.length === 0
-            ? 'empty'
-            : fleePlan !== null || scare >= 0.58
-              ? 'panic'
-              : scare >= 0.24
-                ? 'alert'
-                : 'calm';
-
-        const nextStats: TankStats = {
-          activeCount: residents.length,
-          speciesCount: speciesSet.size,
-          tankPointsValue,
-          addedCount: addedCountRef.current,
-          scaredAwayCount: scaredAwayCountRef.current,
-          nextSpawnSec: Math.max(0, Math.ceil(currentSpawnInterval - spawnElapsedRef.current)),
-          spawnProgress: liveProgress,
-          mood,
-          lastEventText: lastEventTextRef.current,
-        };
-        const prevStats = lastUiStatsRef.current;
-        if (
-          prevStats.activeCount !== nextStats.activeCount ||
-          prevStats.speciesCount !== nextStats.speciesCount ||
-          prevStats.tankPointsValue !== nextStats.tankPointsValue ||
-          prevStats.addedCount !== nextStats.addedCount ||
-          prevStats.scaredAwayCount !== nextStats.scaredAwayCount ||
-          prevStats.nextSpawnSec !== nextStats.nextSpawnSec ||
-          prevStats.mood !== nextStats.mood ||
-          prevStats.lastEventText !== nextStats.lastEventText
-        ) {
-          lastUiStatsRef.current = nextStats;
-          setTankStats(nextStats);
         }
       }
 
@@ -1251,88 +998,34 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
         overlayCtx.restore();
       }
 
-      // Golden Sparkles & Cursor Wake
-      sparksRef.current = sparksRef.current.filter((sp) => sp.alpha > 0.03);
-      for (const sp of sparksRef.current) {
-        sp.x += sp.vx * dt;
-        sp.y += sp.vy * dt;
-        sp.vx *= 0.94;
-        sp.vy *= 0.94;
-        sp.alpha *= Math.pow(0.18, dt);
-        overlayCtx.save();
-        overlayCtx.globalCompositeOperation = 'screen';
-        overlayCtx.fillStyle = sp.color;
-        overlayCtx.globalAlpha = sp.alpha;
-        overlayCtx.beginPath();
-        overlayCtx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2);
-        overlayCtx.fill();
-        overlayCtx.restore();
-      }
-
-      // Floating Score & Event Popups
-      popupsRef.current = popupsRef.current.filter((p) => p.life > 0);
-      for (const p of popupsRef.current) {
-        p.life -= dt;
-        p.y += p.vy * dt;
-        p.vy *= Math.pow(0.65, dt);
-        const fade = Math.min(1, p.life * 1.4, (p.maxLife - p.life) * 6 + 0.2);
-
-        overlayCtx.save();
-        overlayCtx.globalAlpha = Math.max(0, Math.min(1, fade));
-        overlayCtx.textAlign = 'center';
-        overlayCtx.textBaseline = 'middle';
-
-        overlayCtx.font = '800 15px "Avenir Next", "PingFang SC", sans-serif';
-        const mainW = overlayCtx.measureText(p.text).width;
-        overlayCtx.font = '600 11px "PingFang SC", sans-serif';
-        const subW = p.subtext ? overlayCtx.measureText(p.subtext).width : 0;
-        const boxW = Math.max(mainW, subW) + 28;
-        const boxH = p.subtext ? 44 : 28;
-
-        overlayCtx.fillStyle = 'rgba(3, 15, 28, 0.82)';
-        overlayCtx.strokeStyle = p.color;
-        overlayCtx.lineWidth = 1.4;
-        overlayCtx.beginPath();
-        overlayCtx.roundRect(p.x - boxW / 2, p.y - boxH / 2, boxW, boxH, 12);
-        overlayCtx.fill();
-        overlayCtx.stroke();
-
-        overlayCtx.fillStyle = p.color;
-        overlayCtx.font = '800 14.5px "Avenir Next", "PingFang SC", sans-serif';
-        overlayCtx.fillText(p.text, p.x, p.subtext ? p.y - 7 : p.y);
-
-        if (p.subtext) {
-          overlayCtx.fillStyle = '#e2f2fc';
-          overlayCtx.font = '600 10.5px "PingFang SC", sans-serif';
-          overlayCtx.fillText(p.subtext, p.x, p.y + 10);
-        }
-        overlayCtx.restore();
-      }
-
-      // Hover badge over inspected swimming fish
+      // Minimal hover name pill over inspected swimming fish
       if (hoveredFishUidRef.current) {
         const hovered = entitiesRef.current.find(
           (f) => f.uid === hoveredFishUidRef.current && !f.fleeing,
         );
         if (hovered) {
-          const tipText = `${hovered.species.name} · 点击查看百科`;
+          const tipText = hovered.species.name;
           overlayCtx.save();
-          overlayCtx.font = '600 11.5px "PingFang SC", system-ui, sans-serif';
+          overlayCtx.font = '500 11.5px "PingFang SC", system-ui, sans-serif';
           const tw = overlayCtx.measureText(tipText).width;
-          const bw = tw + 20;
-          const bh = 25;
+          const bw = tw + 18;
+          const bh = 23;
           const bx = Math.max(bw * 0.5 + 10, Math.min(w - bw * 0.5 - 10, hovered.x));
           const by = Math.max(36, hovered.y - Math.max(26, hovered.species.baseSize * 0.65) - 12);
 
-          overlayCtx.fillStyle = 'rgba(3, 15, 28, 0.84)';
-          overlayCtx.strokeStyle = 'rgba(103, 232, 249, 0.55)';
-          overlayCtx.lineWidth = 1.1;
+          overlayCtx.fillStyle = lightMode
+            ? 'rgba(248, 252, 255, 0.78)'
+            : 'rgba(4, 16, 28, 0.64)';
+          overlayCtx.strokeStyle = lightMode
+            ? 'rgba(12, 74, 110, 0.16)'
+            : 'rgba(186, 230, 253, 0.24)';
+          overlayCtx.lineWidth = 1;
           overlayCtx.beginPath();
           overlayCtx.roundRect(bx - bw * 0.5, by - bh * 0.5, bw, bh, 999);
           overlayCtx.fill();
           overlayCtx.stroke();
 
-          overlayCtx.fillStyle = '#e0f2fe';
+          overlayCtx.fillStyle = lightMode ? '#0c2a42' : '#e2f2fe';
           overlayCtx.textAlign = 'center';
           overlayCtx.textBaseline = 'middle';
           overlayCtx.fillText(tipText, bx, by + 0.5);
@@ -1505,20 +1198,6 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
       hoveredFishUidRef.current = nextHoverUid;
       setHoveringFish(nextHoverUid !== null);
     }
-
-    const now = performance.now();
-    if (now - pointerRef.current.lastTrail > 48) {
-      pointerRef.current.lastTrail = now;
-      sparksRef.current.push({
-        x,
-        y,
-        vx: (Math.random() - 0.5) * 18,
-        vy: -8 - Math.random() * 14,
-        r: 1.5 + Math.random() * 1.5,
-        alpha: 0.65,
-        color: '#7dd3fc',
-      });
-    }
   };
 
   const currentStageLevel = levelProgress.current.level;
@@ -1530,35 +1209,6 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
   }, [stageLightMode, stageBiome]);
 
   const isRealtime3D = renderTier === 'realtime-3d';
-
-  const currentWeights = levelProgress.current.rarityWeights;
-  const unlockedPoolCount = getUnlockedSpeciesCountForLevel(currentStageLevel);
-  const oddsSummaryText =
-    currentWeights['传说'] > 0
-      ? `史诗 ${formatRarityPercent(currentWeights['史诗'])} · 传说 ${formatRarityPercent(currentWeights['传说'])}`
-      : currentWeights['史诗'] > 0
-        ? `稀有 ${formatRarityPercent(currentWeights['稀有'])} · 史诗 ${formatRarityPercent(currentWeights['史诗'])}`
-        : currentWeights['稀有'] > 0
-          ? `稀有 ${formatRarityPercent(currentWeights['稀有'])} · 史诗未解锁`
-          : '浅海起步 · 稀有未解锁';
-
-  const isFocusMode = workMode === 'focus';
-  const moodTone = isFocusMode ? 'calm' : tankStats.mood === 'empty' ? 'panic' : tankStats.mood;
-  const spawnStatusText = !snapshot.running
-    ? snapshot.totalSeconds > 0
-      ? '已暂停 · 下条新鱼'
-      : '待开始 · 开始后倒计时'
-    : moodTone === 'panic'
-      ? '受惊暂停 · 保持安静'
-      : moodTone === 'alert'
-        ? '警戒暂停 · 请轻声'
-        : tankStats.activeCount >= AQUARIUM_MAX_FISH
-          ? '满缸获分倒计时'
-          : '下条新鱼入缸';
-
-  const canvasTitle = isFocusMode
-    ? '点击任意鱼类查看维基百科简介 · 专注时鱼群将悄悄游来'
-    : `点击任意鱼类查看维基百科简介 · 开始监测后每安静 ${spawnIntervalSec} 秒游入 1 条鱼`;
 
   const clearHoverState = () => {
     pointerRef.current.active = false;
@@ -1579,7 +1229,7 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
               onClick={handleCanvasClick}
               onPointerMove={handlePointerMove}
               onPointerLeave={clearHoverState}
-              title={canvasTitle}
+              aria-label="蓝洞水族馆深海画布"
             />
           </>
         ) : (
@@ -1589,107 +1239,11 @@ export const ZenAquariumTheme: React.FC<ZenAquariumThemeProps> = ({
             onClick={handleCanvasClick}
             onPointerMove={handlePointerMove}
             onPointerLeave={clearHoverState}
-            title={canvasTitle}
+            aria-label="蓝洞水族馆深海画布"
           />
         )}
 
-        <div className="aquarium-depth-ruler" aria-hidden="true">
-          <div className="aquarium-depth-track" />
-          {AQUARIUM_LEVELS.map((lvl, idx) => {
-            const topPct = (idx / Math.max(1, AQUARIUM_LEVELS.length - 1)) * 100;
-            const reached = lvl.level <= currentStageLevel;
-            const isCurrent = lvl.level === currentStageLevel;
-            return (
-              <div
-                key={lvl.level}
-                className={`aquarium-depth-tick ${reached ? 'is-reached' : ''} ${isCurrent ? 'is-current' : ''}`}
-                style={{ top: `${topPct}%` }}
-              >
-                <span
-                  className="aquarium-depth-label"
-                  style={isCurrent ? { color: lvl.accentColor } : undefined}
-                >
-                  Lv.{lvl.level} {lvl.depthLabel}
-                </span>
-                <span
-                  className="aquarium-depth-line"
-                  style={{
-                    background: reached ? lvl.accentColor : undefined,
-                  }}
-                />
-                {isCurrent && (
-                  <span
-                    className="aquarium-depth-dot"
-                    style={{ background: lvl.accentColor }}
-                  />
-                )}
-              </div>
-            );
-          })}
-        </div>
-
         <div className="aquarium-vignette" aria-hidden="true" />
-      </div>
-
-      {/* Bottom dock: Quiet Mode shows spawn countdown + bar; Focus Mode omits the bottom second-by-second countdown */}
-      <div className={`aquarium-spawn-dock is-${moodTone} ${isFocusMode ? 'is-focus-minimal' : ''}`}>
-        <div className="aquarium-spawn-meta">
-          <div className="aquarium-spawn-left">
-            <span className={`aquarium-mood-dot is-${moodTone}`} />
-            <span className="aquarium-spawn-event">{tankStats.lastEventText}</span>
-            <button
-              type="button"
-              className="aquarium-spawn-chip"
-              onClick={() => onOpenAquariumCatalog('levels')}
-              title="查看各等级升级积分与稀有度出现概率表"
-            >
-              <Fish size={11} />
-              <span className="tabular-nums">{tankStats.activeCount} 尾</span>
-              <span className="aquarium-spawn-chip-sep" aria-hidden="true">
-                ·
-              </span>
-              <Compass size={11} />
-              <span>
-                {unlockedPoolCount}种可遇 · {oddsSummaryText}
-              </span>
-            </button>
-          </div>
-
-          {isFocusMode ? (
-            <div className="aquarium-focus-hint">
-              <span>点击任意鱼类查看维基百科</span>
-            </div>
-          ) : (
-            <div className="aquarium-spawn-right">
-              <Sparkles size={12} className="aquarium-spawn-spark" />
-              <span className="aquarium-spawn-label">{spawnStatusText}</span>
-              <strong className="aquarium-spawn-sec tabular-nums">
-                {tankStats.nextSpawnSec}s
-              </strong>
-              <span className="aquarium-spawn-total tabular-nums">
-                / {spawnIntervalSec}s
-              </span>
-            </div>
-          )}
-        </div>
-
-        {!isFocusMode && (
-          <div
-            className="aquarium-spawn-track"
-            role="progressbar"
-            aria-label="下条新鱼入缸安静进度"
-            aria-valuemin={0}
-            aria-valuemax={spawnIntervalSec}
-            aria-valuenow={Math.max(0, spawnIntervalSec - tankStats.nextSpawnSec)}
-          >
-            <div className="aquarium-spawn-ticks" aria-hidden="true" />
-            <div
-              ref={spawnFillRef}
-              className="aquarium-spawn-fill"
-              style={{ width: `${Math.round(tankStats.spawnProgress * 100)}%` }}
-            />
-          </div>
-        )}
       </div>
     </div>
   );
